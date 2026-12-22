@@ -1,0 +1,39 @@
+:root{--papel:#EEEBF2;--tinta:#1A1024;--tinta-2:#5B5068;--cor:#FF5A1F;--rosa:#FF7A92;--linha:#1A102426;--erro:#B3201A;--ease:cubic-bezier(.16,1,.3,1);--fundo:var(--papel);--texto:var(--tinta)}
+*,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--papel);color:var(--tinta);font:400 1.0625rem/1.5 "Instrument Sans",system-ui,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3,p,ul,ol,dl,dd,fieldset,figure{margin:0;padding:0}ul,ol{list-style:none}fieldset{border:0;min-width:0}
+h1,h2,h3{font-weight:600;letter-spacing:-.045em;line-height:1;text-wrap:balance;overflow-wrap:anywhere}
+h1{font-size:clamp(2.4rem,8vw,4rem)}h2{font-size:1.75rem;letter-spacing:-.035em;line-height:1.08}h3{font-size:1.25rem;letter-spacing:-.02em;line-height:1.2}h1:focus{outline:0}
+p,dd,li{overflow-wrap:anywhere}a{color:inherit;text-underline-offset:4px}button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2.5px solid var(--tinta);outline-offset:3px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.botao{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 1.6rem;border:0;border-radius:99px;background:var(--tinta);color:#fff;font-weight:600;letter-spacing:-.01em;line-height:1.15;text-align:center;text-decoration:none;cursor:pointer;transition:background .25s,color .25s,transform .35s var(--ease)}
+.botao:hover{background:var(--cor);color:var(--tinta)}.botao:active{transform:scale(.96)}
+
+/* A página do cliente */
+.site{--sol:#16407A;--sobre:#fff;--folha:#fff;background:var(--folha);overflow:hidden}
+.site[data-cor=vinho]{--sol:#8A1C46;--folha:#FFF7F9}.site[data-cor=mata]{--sol:#14593A;--folha:#F5FBF5}.site[data-cor=sol]{--sol:#FFC41F;--sobre:var(--tinta);--folha:#FFFDF4}
+.site-dentro{width:min(100%,46rem);margin:auto;display:flex;flex-direction:column}
+.site section{padding:1.8rem 1.25rem}.site h2{font-size:1.9rem}
+.site .faixa-previa{background:var(--tinta);color:#fff;text-align:center;font-weight:600;padding:.55rem}
+.site .cabeca h1{font-size:clamp(2.7rem,13vw,5.4rem);line-height:.94}.site .cabeca>*+*{margin-top:.8rem}
+.site .chamada,.site .cabeca h1+p{font-weight:600;font-size:1.35rem;letter-spacing:-.025em;line-height:1.2}
+.site .botao{background:var(--sol);color:var(--sobre)}.site .botao:hover{background:var(--tinta);color:#fff}
+.site .zap{width:100%;min-height:60px;font-size:1.15rem;margin-top:1.2rem!important}
+.site .foto{padding-inline:.6rem;padding-block:.6rem 0}.principal{width:100%;height:auto;aspect-ratio:1;object-fit:cover;display:block;border-radius:24px}
+.servicos{margin-top:.7rem}.servicos li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem 1rem;padding:.95rem 0;border-bottom:1.5px solid var(--linha);font-size:1.15rem;font-weight:600;letter-spacing:-.015em}.servicos b{font-weight:400}
+.elogio{margin-top:1rem}
+.galeria{display:grid;gap:.6rem;grid-template-columns:1fr 1fr;margin-top:1rem}
+.galeria img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;display:block;border-radius:18px}
+.site .regiao>*+*{margin-top:.5rem}.site .regiao a,.site .fim a{display:inline-flex;align-items:center;min-height:44px}
+.site dt{font-weight:600;font-size:1.1rem;letter-spacing:-.015em;margin-top:1.2rem}.site .fim{color:var(--tinta-2)}
+.site[data-tipo=doces] .foto{order:-1}.site[data-tipo=doces] .galeria-bloco{order:1}
+.site[data-tipo=doces] :is(.servicos-bloco,.regiao,.perguntas,.fim){order:2}
+.site[data-tipo=beleza] .cabeca{background:var(--sol);color:var(--sobre);text-align:center;padding-block:3.4rem 3rem}
+.site[data-tipo=beleza] .cabeca .botao{background:var(--folha);color:var(--tinta)}
+.site[data-tipo=beleza] .galeria{display:flex;overflow-x:auto;margin-inline:-1.25rem;padding-inline:1.25rem;scroll-snap-type:x mandatory}.site[data-tipo=beleza] .galeria img{width:62%;flex:none;aspect-ratio:3/4;scroll-snap-align:center}
+.site[data-tipo=casa] .regiao{order:1;background:var(--sol);color:var(--sobre);margin-inline:.6rem;border-radius:24px}
+.site[data-tipo=casa] .servicos-bloco{order:2}.site[data-tipo=casa] .foto{order:3}.site[data-tipo=casa] :is(.galeria-bloco,.perguntas,.fim){order:4}
+.site[data-tipo=casa] .galeria{grid-template-columns:repeat(3,1fr)}
+@media(min-width:48rem){.site .principal{aspect-ratio:16/10}.site .galeria{grid-template-columns:repeat(4,1fr)}}
