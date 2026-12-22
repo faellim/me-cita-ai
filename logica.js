@@ -186,9 +186,29 @@
     if (/^[0-9A-Z]{12}\d{2}$/.test(x) && !/^(\d)\1+$/.test(x)) { const p = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], a = digito(x.slice(0, 12), p.slice(1)), b = digito(x.slice(0, 12) + a, p); return x.endsWith("" + a + b) ? x : null; }
     return null;
   }
+  const arrobaValido = (a) => /^(?!.*\.\.)[a-z0-9_](?:[a-z0-9._]{0,28}[a-z0-9_])?$/.test(a);
+  // Do @ para um palpite de nome: "bolosdacida" vira "Bolos da Cida". A pessoa sempre confere depois.
+  const CONHECIDAS = ["confeitaria", "doceria", "docinhos", "docinho", "doces", "doce", "bolos", "bolo", "salgados", "salgado", "brigadeiros", "brigadeiro", "tortas", "torta", "brownies", "brownie", "delicias", "delicia", "sabores", "sabor", "cozinha", "cantinho", "casa", "atelie", "studio", "estudio", "espaco", "salao", "barbearia", "barbeiro", "barber", "cabelos", "cabelo", "cabeleireira", "cabeleireiro", "hair", "beauty", "beleza", "unhas", "unha", "nails", "nail", "manicure", "sobrancelhas", "sobrancelha", "limpeza", "faxina", "eletricista", "encanador", "pinturas", "pintura", "pintor", "montador", "reformas", "loja", "artesanato", "arte", "festas", "festa", "gourmet", "caseiros", "caseiro"].sort((a, b) => b.length - a.length);
+  const DE = ["das", "dos", "da", "do", "de"], ACENTO = { delicias: "delícias", delicia: "delícia", atelie: "ateliê", estudio: "estúdio", espaco: "espaço", salao: "salão" };
+  function partir(p) {
+    const ini = CONHECIDAS.find((c) => p.startsWith(c)), resto = ini ? p.slice(ini.length) : "";
+    if (ini && !resto) return [p];
+    if (ini) { const des = DE.filter((d) => resto.startsWith(d) && resto.length - d.length >= 3), de = des.find((d) => CONHECIDAS.some((c) => resto.slice(d.length).startsWith(c))) || des[0]; return de ? [ini, de, ...partir(resto.slice(de.length))] : resto.length >= 3 ? [ini, ...partir(resto)] : [p]; }
+    const fim = CONHECIDAS.find((c) => c.length > 3 && p.endsWith(c) && p.length - c.length >= 3);
+    return fim ? [p.slice(0, -fim.length), fim] : [p];
+  }
+  const nomeDoArroba = (a) => arroba(a).split(/[._]+/).filter((p) => p && !/^(oficial|ofc|br|\d+)$/.test(p)).flatMap((p) => partir(p.replace(/(oficial|\d+)$/, "") || p))
+    .map((p, i) => (i && DE.includes(p) ? p : (ACENTO[p] || p).replace(/^./, (x) => x.toUpperCase()))).join(" ");
+  const SERVICOS = [[/bolo|cake/, "Bolo de aniversário"], [/doce|docinho|brigadeiro|confeit/, "Doces para festa"], [/salgad|coxinha/, "Salgados para festa"], [/torta/, "Tortas"], [/brownie/, "Brownie"], [/unha|nail|manicure/, "Manicure"], [/sobrancelha/, "Sobrancelha"], [/barbe|barba/, "Barba"], [/cabel|hair/, "Corte de cabelo"], [/eletric/, "Instalação elétrica"], [/encanad/, "Conserto de vazamento"], [/faxina|limpeza/, "Limpeza"], [/pintor|pintura/, "Pintura"], [/montador/, "Montagem de móveis"]];
+  const servicoDoTexto = (t) => (SERVICOS.find(([r]) => r.test(normalizar(t))) || [])[1] || "";
+  const celularNoTexto = (t) => (String(t || "").match(/(?:\+?55\s?)?\(?\d{2}\)?[\s.-]?9[\s.]?\d{4}[\s.-]?\d{4}/g) || []).map(digitos).find(whatsappValido) || "";
+  // Procura o negócio numa resposta que a pessoa colou.
+  const citadoNoTexto = (texto, { nome, instagram }) => (!!normalizar(nome) && ` ${normalizar(texto)} `.includes(` ${normalizar(nome)} `)) || (!!instagram && new RegExp("(^|[^a-z0-9._])" + instagram.replace(/[.]/g, "\\.") + "(?![a-z0-9_])").test(String(texto).toLowerCase()));
+  const enderecoDoArroba = (a) => { const d = arroba(a).replace(/[^a-z0-9]/g, ""); return d.length >= 2 && !/^\d+$/.test(d) ? d + ".com.br" : ""; };
+
   const apelido = (t) => normalizar(t).replace(/ /g, "-").slice(0, 40).replace(/-+$/, "") || "negocio";
   const contem = (lista, texto) => { const f = ` ${palavrasDe(texto).map(singular).join(" ")} `; return lista.some((p) => f.includes(` ${palavrasDe(p).map(singular).join(" ")} `)); };
 
-  const L = { proximoCiclo, lerDocumento, limparJpeg, apelido, contem, normalizar, separarLocal, nomeDoLocal, criarPerguntas, perguntaContemNome, acharCategoria, compararNegocio, classificar, podeTestar, lerPreco, mostrarPreco, whatsappValido, mostrarWhatsapp, digitos, arroba, mostrarHorario, criarTextos, numerosInventados, tipoDaImagem, iaFalsa, DIAS, ATENDIMENTO };
+  const L = { arrobaValido, nomeDoArroba, servicoDoTexto, celularNoTexto, citadoNoTexto, enderecoDoArroba, proximoCiclo, lerDocumento, limparJpeg, apelido, contem, normalizar, separarLocal, nomeDoLocal, criarPerguntas, perguntaContemNome, acharCategoria, compararNegocio, classificar, podeTestar, lerPreco, mostrarPreco, whatsappValido, mostrarWhatsapp, digitos, arroba, mostrarHorario, criarTextos, numerosInventados, tipoDaImagem, iaFalsa, DIAS, ATENDIMENTO };
   if (typeof module !== "undefined") module.exports = L; else raiz.LOGICA = L;
 })(this);

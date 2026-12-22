@@ -3,7 +3,7 @@
   const C = window.CONFIG, L = window.LOGICA, CHAVE = "mecitaai";
   const tela = document.getElementById("tela");
   const vazio = () => ({ teste: null, pagina: null, publicar: false });
-  let estado = vazio(), fotos = [], pedido = null, info = { demonstracao: false, estatico: !!window.SEM_SERVIDOR }, parar = null;
+  let estado = vazio(), fotos = [], pedido = null, perfil = null, info = { demonstracao: false, estatico: !!window.SEM_SERVIDOR }, parar = null;
   try { estado = { ...estado, ...JSON.parse(localStorage.getItem(CHAVE) || "{}") }; } catch { /* começa do zero */ }
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch { /* segue só na memória */ } };
   async function api(rota, dados) {
@@ -56,16 +56,71 @@
   let turnstilePronto = null;
   const carregarTurnstile = () => (turnstilePronto = turnstilePronto || new Promise((ok, nao) => { const s = h("script", { src: "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" }); s.onload = ok; s.onerror = nao; document.head.append(s); }));
 
+  // ---------- Primeiro passo: o @ ----------
+  const comArroba = (a) => { if (!perfil || perfil.arroba !== a) perfil = { arroba: a, nome: L.nomeDoArroba(a), servico: L.servicoDoTexto(a), cidade: "", bairro: "", whatsapp: "", fotos: [], endereco: null }; ir("perfil"); };
+  // Consulta pública do Registro.br: 404 quer dizer que ninguém registrou.
+  async function conferirEndereco(a) {
+    const nome = L.enderecoDoArroba(a); if (!nome) return null;
+    try { const r = await fetch("https://rdap.registro.br/domain/" + nome, { signal: AbortSignal.timeout(10000) }); return r.status === 404 ? { nome, livre: true } : r.ok ? { nome, livre: false } : null; } catch { return null; }
+  }
+  const carregarCidades = () => (window.CIDADES ? Promise.resolve() : new Promise((ok) => { const s = h("script", { src: "cidades.js" }); s.onload = s.onerror = ok; document.head.append(s); }));
+  const cidades = () => (window.CIDADES || []).map((x) => x.split("|"));
+  function telaPerfil() {
+    if (!perfil) return ir("inicio");
+    const p = perfil, erro = falha(), robo = h("div"), estado2 = h("p", { class: "dica", role: "status" }), lista = h("datalist", { id: "cidades" }), servicos = h("datalist", { id: "servicos-lista" }, Object.values(C.categorias).flatMap((c) => c.sugestoes).map((x) => h("option", { value: x })));
+    const guarda = (k) => ({ value: p[k], oninput: (e) => { p[k] = e.target.value; } });
+    const c = { nome: campo("nome", "Nome do negócio", { ...guarda("nome"), maxlength: "80", autocomplete: "organization" }), servico: campo("servico", "O que você faz", { ...guarda("servico"), maxlength: "80", list: "servicos-lista", placeholder: "Bolo de aniversário" }), cidade: campo("cidade", "Cidade", { ...guarda("cidade"), maxlength: "60", list: "cidades", autocomplete: "address-level2" }), bairro: campo("bairro", "Bairro (opcional)", { ...guarda("bairro"), maxlength: "38" }) };
+    const enviar = h("button", { class: "botao cor", type: "submit" }, p.arroba ? "É meu, fazer o teste" : "Fazer o teste"), v = (k) => c[k].querySelector("input").value.trim();
+    const form = h("form", { class: "pilha", novalidate: "", onsubmit: (e) => {
+      e.preventDefault(); const d = { nome: v("nome"), servico: v("servico"), cidade: v("cidade").replace(/,/g, " "), bairro: v("bairro").replace(/,/g, " ") }, falta = ["nome", "servico", "cidade"].find((k) => !d[k]);
+      if (falta) { erro.textContent = "Preencha o nome, o que você faz e a cidade."; c[falta].querySelector("input").focus(); return; }
+      if (L.perguntaContemNome(L.criarPerguntas(d), d.nome)) { erro.textContent = "Em “O que você faz”, escreva só o serviço, sem o nome do negócio."; return; }
+      enviando(enviar, erro, () => comecar({ ...d, instagram: p.arroba, local: d.cidade + (d.bairro ? ", " + d.bairro : ""), robo: form.querySelector("[name=cf-turnstile-response]")?.value }).catch((x) => { if (window.turnstile && robo.firstChild) window.turnstile.reset(robo); throw x; }));
+    } }, estado2, c.nome, c.servico, h("div", { class: "lado" }, c.cidade, c.bairro), servicos, lista, robo, erro, h("div", { class: "acoes" }, enviar, botao(p.arroba ? "Não é este" : "Voltar", () => ir("inicio"), "claro")));
+    const cabeca = h("div", { class: "pilha perfil-topo" }, h("h1", null, p.arroba ? "É este o seu Instagram?" : "Conte do seu negócio"), p.arroba && h("p", null, "Já preenchemos o que deu para entender pelo @. Confira e complete."));
+    const link = "https://www.instagram.com/" + encodeURIComponent(p.arroba) + "/";
+    const quadro = p.arroba && h("iframe", { src: link + "embed/", title: "Perfil @" + p.arroba + " no Instagram", scrolling: "no", referrerpolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" });
+    const espera = h("p", { class: "insta-espera", role: "status" }, "Abrindo @" + p.arroba + "…");
+    const janela = p.arroba && h("figure", { class: "insta" }, h("div", { class: "insta-quadro" }, quadro, espera), h("figcaption", { class: "dica" }, "O quadro vem do próprio Instagram. Se aparecer um aviso de link quebrado, confira o @. Perfil fechado também não aparece, mas o teste funciona igual."));
+    mostrar("Seu perfil", h("div", { class: "miolo perfil-tela" + (janela ? "" : " so-form") }, cabeca, janela, form));
+    if (janela) {
+      // O quadro do Instagram avisa a própria altura. Sem aviso, oferecemos o link direto.
+      const ouvir = (e) => {
+        if (e.origin !== "https://www.instagram.com" || e.source !== quadro.contentWindow) return;
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        const alto = m && m.type === "MEASURE" && Number(m.details?.height);
+        if (alto > 0) { clearTimeout(tarde); espera.remove(); quadro.style.height = Math.min(Math.max(alto, 240), 720) + "px"; }
+      };
+      const tarde = setTimeout(() => espera.replaceChildren("O Instagram não abriu aqui. ", h("a", { href: link, target: "_blank", rel: "noopener" }, "Ver @" + p.arroba + " no Instagram")), 12000);
+      addEventListener("message", ouvir); parar = () => { clearTimeout(tarde); removeEventListener("message", ouvir); };
+    }
+    const aqui = () => form.isConnected, por = (k, valor) => { if (valor && !p[k]) { p[k] = valor; if (aqui()) c[k].querySelector("input").value = valor; } };
+    carregarCidades().then(() => { if (aqui()) lista.append(...cidades().map(([n, u]) => h("option", { value: n, label: u }))); });
+    if (p.arroba && !p.endereco) conferirEndereco(p.arroba).then((x) => { p.endereco = x; });
+    if (p.arroba && info.leitor && !p.lido) {
+      estado2.textContent = "Lendo o seu perfil…";
+      api("perfil", { arroba: p.arroba }).then(async (x) => {
+        p.lido = true; if (!x.lido) { if (aqui()) estado2.textContent = ""; return; }
+        p.fotos = x.fotos; p.whatsapp = L.celularNoTexto(x.bio); por("servico", L.servicoDoTexto(x.bio)); await carregarCidades();
+        const bio = ` ${L.normalizar(x.bio)} `; por("cidade", (cidades().map(([n]) => n).filter((n) => n.length > 3 && bio.includes(` ${L.normalizar(n)} `)).sort((a, b) => b.length - a.length)[0]));
+        if (aqui()) estado2.textContent = `Lemos o seu perfil${x.fotos.length ? ` e trouxemos ${x.fotos.length} fotos para a sua página` : ""}.`;
+      }).catch(() => { if (aqui()) estado2.textContent = ""; });
+    }
+    if (info.turnstile) carregarTurnstile().then(() => { if (robo.isConnected) window.turnstile.render(robo, { sitekey: info.turnstile, language: "pt-br" }); }).catch(() => { erro.textContent = "A verificação de segurança não abriu. Recarregue a página."; });
+  }
+  // O que veio do @ acompanha o teste até a página.
+  const juntar = (t) => ({ ...t, instagram: perfil?.arroba || t.instagram || "", whatsapp: perfil?.whatsapp || "", endereco: perfil?.endereco || null });
+
   async function comecar(d) {
     if (info.estatico) return comecarAqui(d);
     // O mesmo pedido enviado duas vezes, até depois de cair a conexão, gera um teste só.
-    const assinatura = JSON.stringify([d.nome, d.servico, d.local]);
+    const assinatura = JSON.stringify([d.nome, d.servico, d.local, d.instagram]);
     if (!pedido || pedido.assinatura !== assinatura) pedido = { assinatura, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("") };
-    const r = await api("testes", { pedido: pedido.id, nome: d.nome, servico: d.servico, local: d.local, robo: d.robo });
+    const r = await api("testes", { pedido: pedido.id, nome: d.nome, servico: d.servico, local: d.local, instagram: d.instagram, robo: d.robo });
     pedido = null;
     if (r.bloqueada) return ir("bloqueada");
-    if (!estado.teste || estado.teste.token !== r.token) { estado.pagina = null; fotos = []; }
-    estado.teste = { ...(await api("testes/" + r.token)), repetido: !!r.repetido }; salvar();
+    if (!estado.teste || estado.teste.token !== r.token) { estado.pagina = null; fotos = [...(perfil?.fotos || [])]; }
+    estado.teste = juntar({ ...(await api("testes/" + r.token)), repetido: !!r.repetido }); salvar();
     ir(estado.teste.estado === "pronto" ? "resultado" : "teste");
   }
 
@@ -74,8 +129,20 @@
     const categoria = L.acharCategoria(d.servico);
     if (categoria === "bloqueada") return ir("bloqueada");
     const perguntas = L.criarPerguntas(d);
-    estado = { ...vazio(), teste: { token: "aqui", aqui: true, nome: d.nome, servico: d.servico, cidade: d.cidade, bairro: d.bairro, categoria, perguntas, respostas: perguntas.map((pergunta) => ({ pergunta, situacao: "", citados: [] })), data: Date.now(), estado: "perguntando" } };
+    estado = { ...vazio(), teste: { ...juntar({}), token: "aqui", aqui: true, nome: d.nome, servico: d.servico, cidade: d.cidade, bairro: d.bairro, categoria, perguntas, respostas: perguntas.map((pergunta) => ({ pergunta, situacao: "", citados: [] })), data: Date.now(), estado: "perguntando" } };
     fotos = []; salvar(); ir("perguntar");
+  }
+  function colar(t, r, i) {
+    const aviso = h("p", { class: "situacao", role: "status" });
+    return h("div", { class: "campo" }, h("label", { for: "colou" + i }, "Cole a resposta aqui"), h("textarea", { id: "colou" + i, rows: "2", oninput: (e) => {
+      const x = e.target.value.trim(); if (x.length < 20) { aviso.textContent = ""; return; }
+      r.situacao = L.citadoNoTexto(x, t) ? "apareceu" : "nao_apareceu"; salvar(); aviso.textContent = r.situacao === "apareceu" ? "Achamos o seu negócio na resposta." : "O seu negócio não está nesta resposta.";
+      e.target.form.querySelector(`[name=viu${i}][value=${r.situacao}]`).checked = true;
+    } }), aviso);
+  }
+  function enderecoNaInternet(t) {
+    const e = t.endereco; if (!e) return null;
+    return h("section", { class: "faixa pilha" }, h("h2", null, "Seu endereço na internet"), h("p", { class: "dominio" }, e.nome), h("p", null, e.livre ? "Ninguém registrou esse endereço ainda. Dá para usar na sua página e ficar com o mesmo nome do Instagram." : "Esse endereço já tem dono. Se for seu, dá para ligar na sua página. Se não for, sua página usa outro."), h("p", { class: "dica" }, "Consultamos agora no Registro.br."));
   }
   function perguntar() {
     const t = estado.teste; if (!t || !t.aqui) return ir("inicio");
@@ -84,8 +151,8 @@
       e.preventDefault(); const r = t.respostas.map((_, i) => marcados(e.target, "viu" + i)[0]);
       if (r.some((x) => !x)) { erro.textContent = "Marque o que você viu nas três perguntas."; return; }
       r.forEach((x, i) => { t.respostas[i].situacao = x; }); t.estado = "pronto"; t.data = Date.now(); salvar(); ir("resultado");
-    } }, h("div", { class: "pilha" }, h("h1", null, "Pergunte e veja quem ela cita"), h("p", null, "São as três perguntas que o seu cliente faria. Abra cada uma, procure o seu nome na resposta e marque aqui.")),
-      t.respostas.map((r, i) => h("article", { class: "pergunta-feita" }, placa(r.pergunta), h("div", { class: "corpo pilha" }, h("div", { class: "acoes" }, h("a", { class: "botao cor", target: "_blank", rel: "noopener", href: "https://chatgpt.com/?hints=search&q=" + encodeURIComponent(r.pergunta) }, "Perguntar no ChatGPT"), h("a", { class: "botao claro", target: "_blank", rel: "noopener", href: "https://www.google.com/search?q=" + encodeURIComponent(r.pergunta) }, "Ver no Google")),
+    } }, h("div", { class: "pilha" }, h("h1", null, "Pergunte e veja quem ela cita"), h("p", null, "São as três perguntas que o seu cliente faria. Abra cada uma, copie a resposta inteira e cole aqui. Nós procuramos o seu nome.")),
+      t.respostas.map((r, i) => h("article", { class: "pergunta-feita" }, placa(r.pergunta), h("div", { class: "corpo pilha" }, h("div", { class: "acoes" }, h("a", { class: "botao cor", target: "_blank", rel: "noopener", href: "https://chatgpt.com/?hints=search&q=" + encodeURIComponent(r.pergunta) }, "Perguntar no ChatGPT"), h("a", { class: "botao claro", target: "_blank", rel: "noopener", href: "https://www.google.com/search?q=" + encodeURIComponent(r.pergunta) }, "Ver no Google")), colar(t, r, i),
         h("fieldset", { onchange: (e) => { r.situacao = e.target.value; salvar(); } }, h("legend", { class: "vh" }, "O que você viu na pergunta " + (i + 1)), h("div", { class: "opcoes" }, opcao("radio", "viu" + i, "apareceu", "Citou o meu negócio", r.situacao === "apareceu"), opcao("radio", "viu" + i, "nao_apareceu", "Não citou", r.situacao === "nao_apareceu")))))),
       h("div", { class: "pilha" }, erro, h("div", { class: "acoes" }, h("button", { class: "botao", type: "submit" }, "Ver o resultado"), botao("Voltar", () => ir("inicio"), "claro")))));
   }
@@ -98,7 +165,7 @@
     let falhas = 0; const comeco = Date.now();
     try {
       while (location.hash === "#teste") {
-        try { estado.teste = await api("testes/" + estado.teste.token); falhas = 0; salvar(); }
+        try { estado.teste = { ...estado.teste, ...(await api("testes/" + estado.teste.token)) }; falhas = 0; salvar(); }
         catch (e) {
           if (e.status === 404 || ++falhas > 5) return mostrar("Teste interrompido", h("div", { class: "miolo estreito pilha" }, h("h1", null, "O teste foi interrompido"), h("p", null, e.message), botao("Voltar ao início", () => ir("inicio"), "claro")));
         }
@@ -139,7 +206,7 @@
     const sim = n("apareceu"), erros = n("erro"), validas = 3 - erros;
     const titulo = sim === 3 ? "Boa notícia: você já aparece." : validas ? `Você apareceu em ${sim} de ${validas} ${validas === 1 ? "pergunta" : "perguntas"}` : "Não deu para verificar agora";
     const texto = { apareceu: "Você: apareceu", nao_apareceu: "Você: não apareceu", erro: "Não deu para verificar esta pergunta." };
-    const decidir = (e, ordem, sou) => enviando(e.target, erro, async () => { estado.teste = await api(`testes/${t.token}/confirmar`, { ordem, sou }); salvar(); resultado(); });
+    const decidir = (e, ordem, sou) => enviando(e.target, erro, async () => { estado.teste = { ...t, ...(await api(`testes/${t.token}/confirmar`, { ordem, sou })) }; salvar(); resultado(); });
     mostrar("Resultado", h("div", { class: "miolo estreito pilha-larga" },
       h("div", { class: "pilha" }, h("h1", null, titulo), marcas(t.respostas.map((r) => r.situacao)), erros > 0 && validas > 0 && h("p", null, `${erros === 1 ? "Uma pergunta não pôde ser verificada e não entra" : erros + " perguntas não puderam ser verificadas e não entram"} na conta.`)),
       t.respostas.map((r, i) => h("article", { class: "pergunta-feita" }, placa(r.pergunta),
@@ -152,8 +219,8 @@
         t.categoria === "outra"
           ? [h("p", null, "Ainda não montamos página para esse tipo de negócio. " + (info.estatico ? "" : "Deixe seu e-mail e avisamos quando abrir.")), !info.estatico && botao("Entrar na lista de espera", () => ir("interesse"))]
           : botao("Montar minha página", () => ir("montar-1")),
-        h("p", { class: "dica" }, `Teste feito em ${data(t.data)}. ${t.aqui ? "Marcado por você. As respostas mudam de uma hora para outra." : t.simulado ? "Este computador está sem a chave da IA, então estas respostas são simuladas." : "As respostas das IAs mudam de uma hora para outra."}`),
-        !t.aqui && h("p", { class: "dica" }, "Usamos a versão da IA para sistemas, então o aplicativo do ChatGPT pode responder diferente.")), !t.aqui && verificacao(t)));
+        h("p", { class: "dica" }, `Teste feito em ${data(t.data)}. ${t.aqui ? "Feito com as respostas que você colou ou marcou. As respostas mudam de uma hora para outra." : t.simulado ? "Este computador está sem a chave da IA, então estas respostas são simuladas." : "As respostas das IAs mudam de uma hora para outra."}`),
+        !t.aqui && h("p", { class: "dica" }, "Usamos a versão da IA para sistemas, então o aplicativo do ChatGPT pode responder diferente.")), enderecoNaInternet(t), !t.aqui && verificacao(t)));
   }
 
   function verificacao(t) {
@@ -178,7 +245,7 @@
   function pagina() {
     if (!estado.pagina) {
       const t = estado.teste;
-      estado.pagina = { nome: t.nome, cidade: t.cidade, bairro: t.bairro, categoria: t.categoria, servicos: [{ nome: t.servico, preco: null }], atendimento: [], endereco: "", horario: { dias: [0, 1, 2, 3, 4], abre: "09:00", fecha: "18:00" }, whatsapp: "", confirmado: false, instagram: "", elogio: "", cor: "azul", principal: 0, textos: null };
+      estado.pagina = { nome: t.nome, cidade: t.cidade, bairro: t.bairro, categoria: t.categoria, servicos: [{ nome: t.servico, preco: null }], atendimento: [], endereco: "", horario: { dias: [0, 1, 2, 3, 4], abre: "09:00", fecha: "18:00" }, whatsapp: t.whatsapp || "", confirmado: false, instagram: t.instagram || "", elogio: "", cor: "azul", principal: 0, textos: null };
       contar("Prévia iniciada");
     }
     return estado.pagina;
@@ -438,7 +505,7 @@
     try { estado.teste = await api("testes/" + token); salvar(); ir(estado.teste.estado === "pronto" ? "resultado" : "teste"); }
     catch (e) { mostrar("Teste não encontrado", h("div", { class: "miolo estreito pilha" }, h("h1", null, "Não achamos este teste"), h("p", null, e.message), botao("Fazer um teste novo", () => ir("inicio")))); }
   }
-  const cena = window.INICIO({ h, botao, falha, mostrar, enviando, comecar, carregarTurnstile, info: () => info });
+  const cena = window.INICIO({ h, botao, falha, mostrar, entrar: comArroba });
   const inicio = () => { parar = cena(); };
   function desenhar() {
     const r = location.hash.slice(1) || "inicio";
@@ -449,7 +516,7 @@
     if (Object.hasOwn(telas, r)) return doPainel(r);
     if (r === "pix") return telaPix().catch((e) => (e.status === 401 ? entrarConta(() => ir(r)) : problema(e)));
     if (["assinar", "pagar"].includes(r)) return api("painel").then((n) => (n.vazio ? ir("painel") : location.hash === "#" + r && (r === "assinar" ? assinar() : pagar()))).catch((e) => (e.status === 401 ? entrarConta(() => ir(r)) : problema(e)));
-    const f = { inicio, perguntar, breve: emBreve, resultado, bloqueada, previa, interesse, admin, guardar };
+    const f = { inicio, perfil: telaPerfil, perguntar, breve: emBreve, resultado, bloqueada, previa, interesse, admin, guardar };
     (Object.hasOwn(f, r) ? f[r] : inicio)();
   }
   document.getElementById("marca").textContent = C.marca;
@@ -457,7 +524,7 @@
   if (estado.teste && !estado.teste.token) estado = vazio();
   contar("Visita");
   document.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => document.getElementById(b.dataset.ir)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
-  document.getElementById("testar").addEventListener("click", () => { if (document.body.classList.contains("capa")) { scrollTo({ top: 0, behavior: "smooth" }); document.getElementById("nome").focus({ preventScroll: true }); } else ir("inicio"); });
+  document.getElementById("testar").addEventListener("click", () => { if (document.body.classList.contains("capa")) { scrollTo({ top: 0, behavior: "smooth" }); document.getElementById("arroba").focus({ preventScroll: true }); } else ir("inicio"); });
   if (info.estatico) { document.getElementById("entrar").hidden = true; document.getElementById("rodape").hidden = true; desenhar(); }
   else api("inicio").then((x) => { info = { ...x, estatico: false }; topo(x.conta); }).catch(() => {}).finally(desenhar);
 })();
