@@ -187,9 +187,16 @@
     return null;
   }
   const arrobaValido = (a) => /^(?!.*\.\.)[a-z0-9_](?:[a-z0-9._]{0,28}[a-z0-9_])?$/.test(a);
+  // O mesmo campo aceita @ ou site. É site quando tem http, www ou um final de endereço conhecido.
+  function siteNoTexto(t) {
+    const x = String(t || "").trim().toLowerCase(), h = x.replace(/^https?:\/\//, "").replace(/[/?#].*$/, "");
+    if (!h || x.startsWith("@") || /(^|\.)instagram\.com$/.test(h) || !/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(h)) return "";
+    return /^https?:\/\//.test(x) || h.startsWith("www.") || /\.(com|net|org|app|site|online|store|shop|[a-z]{3,}\.br)$/.test(h) ? h : "";
+  }
+  const nomeDoSite = (s) => nomeDoArroba(String(s || "").replace(/^www\./, "").split(".")[0].replace(/-/g, "."));
   // Do @ para um palpite de nome: "bolosdacida" vira "Bolos da Cida". A pessoa sempre confere depois.
-  const CONHECIDAS = ["confeitaria", "doceria", "docinhos", "docinho", "doces", "doce", "bolos", "bolo", "salgados", "salgado", "brigadeiros", "brigadeiro", "tortas", "torta", "brownies", "brownie", "delicias", "delicia", "sabores", "sabor", "cozinha", "cantinho", "casa", "atelie", "studio", "estudio", "espaco", "salao", "barbearia", "barbeiro", "barber", "cabelos", "cabelo", "cabeleireira", "cabeleireiro", "hair", "beauty", "beleza", "unhas", "unha", "nails", "nail", "manicure", "sobrancelhas", "sobrancelha", "limpeza", "faxina", "eletricista", "encanador", "pinturas", "pintura", "pintor", "montador", "reformas", "loja", "artesanato", "arte", "festas", "festa", "gourmet", "caseiros", "caseiro"].sort((a, b) => b.length - a.length);
-  const DE = ["das", "dos", "da", "do", "de"], ACENTO = { delicias: "delícias", delicia: "delícia", atelie: "ateliê", estudio: "estúdio", espaco: "espaço", salao: "salão" };
+  const CONHECIDAS = ["confeitaria", "doceria", "docinhos", "docinho", "doces", "doce", "bolos", "bolo", "salgados", "salgado", "brigadeiros", "brigadeiro", "tortas", "torta", "brownies", "brownie", "delicias", "delicia", "sabores", "sabor", "cozinha", "cantinho", "casa", "atelie", "studio", "estudio", "espaco", "salao", "barbearia", "barbeiro", "barber", "cabelos", "cabelo", "cabeleireira", "cabeleireiro", "hair", "beauty", "beleza", "unhas", "unha", "nails", "nail", "manicure", "sobrancelhas", "sobrancelha", "estetica", "clinica", "depilacao", "cilios", "limpeza", "faxina", "eletricista", "encanador", "pinturas", "pintura", "pintor", "montador", "reformas", "loja", "artesanato", "arte", "festas", "festa", "gourmet", "caseiros", "caseiro"].sort((a, b) => b.length - a.length);
+  const DE = ["das", "dos", "da", "do", "de"], ACENTO = { estetica: "estética", clinica: "clínica", depilacao: "depilação", cilios: "cílios", delicias: "delícias", delicia: "delícia", atelie: "ateliê", estudio: "estúdio", espaco: "espaço", salao: "salão" };
   function partir(p) {
     const ini = CONHECIDAS.find((c) => p.startsWith(c)), resto = ini ? p.slice(ini.length) : "";
     if (ini && !resto) return [p];
@@ -199,7 +206,7 @@
   }
   const nomeDoArroba = (a) => arroba(a).split(/[._]+/).filter((p) => p && !/^(oficial|ofc|br|\d+)$/.test(p)).flatMap((p) => partir(p.replace(/(oficial|\d+)$/, "") || p))
     .map((p, i) => (i && DE.includes(p) ? p : (ACENTO[p] || p).replace(/^./, (x) => x.toUpperCase()))).join(" ");
-  const SERVICOS = [[/bolo|cake/, "Bolo de aniversário"], [/doce|docinho|brigadeiro|confeit/, "Doces para festa"], [/salgad|coxinha/, "Salgados para festa"], [/torta/, "Tortas"], [/brownie/, "Brownie"], [/unha|nail|manicure/, "Manicure"], [/sobrancelha/, "Sobrancelha"], [/barbe|barba/, "Barba"], [/cabel|hair/, "Corte de cabelo"], [/eletric/, "Instalação elétrica"], [/encanad/, "Conserto de vazamento"], [/faxina|limpeza/, "Limpeza"], [/pintor|pintura/, "Pintura"], [/montador/, "Montagem de móveis"]];
+  const SERVICOS = [[/bolo|cake/, "Bolo de aniversário"], [/doce|docinho|brigadeiro|confeit/, "Doces para festa"], [/salgad|coxinha/, "Salgados para festa"], [/torta/, "Tortas"], [/brownie/, "Brownie"], [/unha|nail|manicure/, "Manicure"], [/sobrancelha/, "Design de sobrancelha"], [/depila/, "Depilação"], [/cilio|lash/, "Extensão de cílios"], [/maquia|makeup/, "Maquiagem"], [/barbe|barba/, "Barba"], [/cabel|hair/, "Corte de cabelo"], [/eletric/, "Instalação elétrica"], [/encanad/, "Conserto de vazamento"], [/faxina|limpeza/, "Limpeza"], [/pintor|pintura/, "Pintura"], [/montador/, "Montagem de móveis"]];
   const servicoDoTexto = (t) => (SERVICOS.find(([r]) => r.test(normalizar(t))) || [])[1] || "";
   const celularNoTexto = (t) => (String(t || "").match(/(?:\+?55\s?)?\(?\d{2}\)?[\s.-]?9[\s.]?\d{4}[\s.-]?\d{4}/g) || []).map(digitos).find(whatsappValido) || "";
   // Procura o negócio numa resposta que a pessoa colou.
@@ -209,6 +216,6 @@
   const apelido = (t) => normalizar(t).replace(/ /g, "-").slice(0, 40).replace(/-+$/, "") || "negocio";
   const contem = (lista, texto) => { const f = ` ${palavrasDe(texto).map(singular).join(" ")} `; return lista.some((p) => f.includes(` ${palavrasDe(p).map(singular).join(" ")} `)); };
 
-  const L = { arrobaValido, nomeDoArroba, servicoDoTexto, celularNoTexto, citadoNoTexto, enderecoDoArroba, proximoCiclo, lerDocumento, limparJpeg, apelido, contem, normalizar, separarLocal, nomeDoLocal, criarPerguntas, perguntaContemNome, acharCategoria, compararNegocio, classificar, podeTestar, lerPreco, mostrarPreco, whatsappValido, mostrarWhatsapp, digitos, arroba, mostrarHorario, criarTextos, numerosInventados, tipoDaImagem, iaFalsa, DIAS, ATENDIMENTO };
+  const L = { arrobaValido, siteNoTexto, nomeDoSite, nomeDoArroba, servicoDoTexto, celularNoTexto, citadoNoTexto, enderecoDoArroba, proximoCiclo, lerDocumento, limparJpeg, apelido, contem, normalizar, separarLocal, nomeDoLocal, criarPerguntas, perguntaContemNome, acharCategoria, compararNegocio, classificar, podeTestar, lerPreco, mostrarPreco, whatsappValido, mostrarWhatsapp, digitos, arroba, mostrarHorario, criarTextos, numerosInventados, tipoDaImagem, iaFalsa, DIAS, ATENDIMENTO };
   if (typeof module !== "undefined") module.exports = L; else raiz.LOGICA = L;
 })(this);

@@ -53,14 +53,21 @@ window.CONFIG = {
         "cabeleireira",
         "penteado",
         "corte",
-        "escova"
+        "escova",
+        "estetica",
+        "depilacao",
+        "cilio",
+        "maquiagem"
       ],
       "sugestoes": [
         "Corte de cabelo",
         "Escova",
         "Manicure",
         "Pedicure",
-        "Sobrancelha",
+        "Design de sobrancelha",
+        "Depilação",
+        "Extensão de cílios",
+        "Maquiagem",
         "Barba"
       ],
       "datas": {

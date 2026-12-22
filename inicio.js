@@ -1,26 +1,27 @@
 // Página inicial: as aspas que se fecham no nome, os posts que viram página, as frentes, o número do mês e o preço.
 window.INICIO = function (K) {
   "use strict";
-  const { h, botao, falha, mostrar, entrar } = K, C = window.CONFIG, L = window.LOGICA;
+  const { h, botao, falha, mostrar, entrar, entrarSite } = K, C = window.CONFIG, L = window.LOGICA;
   const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), suave = (k) => { k = lim(k); return k * k * (3 - 2 * k); }, entre = (a, b, k) => a + (b - a) * k;
   const calma = matchMedia("(prefers-reduced-motion: reduce)");
   const titulo = (t, tag = "h2") => h(tag, { class: "sobe", "aria-label": t }, t.split(" ").map((p, i) => [h("span", { "aria-hidden": "true", style: `--i:${i}` }, h("span", null, p)), " "]));
 
   return function inicio() {
     // ---------- 1. Entre aspas ----------
-    const erro = falha(), limpo = (c) => L.arroba(c.value);
-    // Um campo só: o @. O resto a próxima tela já traz preenchido.
+    const erro = falha(), limpo = (c) => L.siteNoTexto(c.value) || L.arroba(c.value);
+    // Um campo só, para @ ou site. O resto a próxima tela já traz preenchido.
     const entrada = (id, aviso) => {
-      const campo = h("input", { id, name: id, type: "text", placeholder: "seunegocio", maxlength: "100", autocomplete: "off", autocapitalize: "none", spellcheck: "false", enterkeyhint: "go" });
+      const campo = h("input", { id, name: id, type: "text", inputmode: "email", placeholder: "@voce ou site.com.br", maxlength: "200", autocomplete: "off", autocapitalize: "none", spellcheck: "false", enterkeyhint: "go" });
       const form = h("form", { class: "busca", novalidate: "", onsubmit: (e) => {
-        e.preventDefault(); const a = limpo(campo); aviso.textContent = "";
-        if (!L.arrobaValido(a)) { aviso.textContent = a ? "Confira o @. Ele só tem letras, números, ponto e sublinhado." : "Digite o @ do seu negócio no Instagram."; campo.focus(); return; }
+        e.preventDefault(); const site = L.siteNoTexto(campo.value), a = L.arroba(campo.value); aviso.textContent = "";
+        if (site) return entrarSite(site);
+        if (!L.arrobaValido(a)) { aviso.textContent = a ? "Não reconhecemos. Escreva o @ do Instagram ou o endereço do site, como seusite.com.br." : "Digite o seu @ do Instagram ou o endereço do seu site."; campo.focus(); return; }
         entrar(a);
-      } }, h("div", { class: "parte" }, h("label", { for: id }, "Seu @ no Instagram"), h("div", { class: "com-arroba" }, h("span", { "aria-hidden": "true" }, "@"), campo)), h("button", { class: "botao cor", type: "submit" }, "Testar grátis"));
+      } }, h("div", { class: "parte" }, h("label", { for: id }, "Seu @ ou seu site"), h("div", { class: "com-arroba" }, campo)), h("button", { class: "botao cor", type: "submit" }, "Testar grátis"));
       return { form, campo };
     };
     const topo = entrada("arroba", erro), form = topo.form;
-    const sem = h("button", { class: "sem-insta", type: "button", onclick: () => entrar("") }, "Não tenho Instagram");
+    const sem = h("button", { class: "sem-insta", type: "button", onclick: () => entrar("") }, "Não tenho nenhum dos dois");
     const tela = h("canvas", { class: "liquido", "aria-hidden": "true" }), dito = h("span", null, "seu negócio"), citado = h("p", { class: "citado vazio", "aria-hidden": "true" }, dito);
     const fala = h("div", { class: "abre-fala" }, h("h1", null, "Quando perguntam pra IA, ela cita você?"), form, erro, sem);
     const legenda = h("p", { class: "abre-fim" }, "Ser indicado é aparecer entre aspas na resposta. Para isso, a IA precisa achar uma página sua. Quem só tem Instagram dá pouco para ela ler.");
@@ -28,25 +29,43 @@ window.INICIO = function (K) {
 
     // ---------- 2. O post vira página ----------
     // Cada foto: onde está na grade do Instagram e onde vai parar na página. x, y, largura, altura em 560 x 720.
-    const FOTOS = ["bolo", "donut", "brigadeiro", "macaron", "bolo-2", "cupcake", "picole", "donut-2", "macaron-2"], FIM = { 4: [0, 0, 560, 262] }; let g = 0;
+    const FOTOS = ["serum", "blush", "toalhas", "rolo", "creme", "esmaltes", "cera", "espelho", "pedras"], FIM = { 4: [0, 0, 560, 262] }; let g = 0;
     const pecas = FOTOS.map((f, i) => {
       const de = [6 + (i % 3) * 184, 96 + Math.floor(i / 3) * 184, 180, 180], para = FIM[i] || ((n) => [24 + (n % 4) * 130, 520 + Math.floor(n / 4) * 130, 122, 122])(g++);
       return { de, para, atraso: i === 4 ? 0 : .12 + ((i * 5) % 9) / 9 * .3, el: h("img", { src: `fotos/${f}.jpg`, alt: "", width: "900", height: "900", loading: "lazy" }) };
     });
-    const perfilNome = h("b", null, "bolosdacida"), paginaNome = h("b", { class: "pronta-nome" }, "Bolos da Cida");
-    const perfil = h("div", { class: "perfil" }, h("i"), h("div", null, perfilNome, h("span", null, "Encomendas no direct")));
-    const pagina = h("div", { class: "pronta" }, paginaNome, h("span", null, "Bolo de aniversário em Osasco, Centro"), h("div", { class: "pronta-linha" }, h("span", null, "Bolo de pote"), h("b", null, "a partir de R$ 12")), h("div", { class: "pronta-linha" }, h("span", null, "Segunda a sábado"), h("b", null, "9h às 18h")), h("em", null, "Chamar no WhatsApp"));
+    const perfilNome = h("b", null, "esteticalia"), paginaNome = h("b", { class: "pronta-nome" }, "Estética Lia");
+    const perfil = h("div", { class: "perfil" }, h("i"), h("div", null, perfilNome, h("span", null, "Agenda no direct")));
+    const pagina = h("div", { class: "pronta" }, paginaNome, h("span", null, "Clínica de estética em Campinas, Cambuí"), h("div", { class: "pronta-linha" }, h("span", null, "Design de sobrancelha"), h("b", null, "a partir de R$ 45")), h("div", { class: "pronta-linha" }, h("span", null, "Segunda a sábado"), h("b", null, "9h às 18h")), h("em", null, "Chamar no WhatsApp"));
     const folha = h("div", { class: "folha", role: "img", "aria-label": "Uma grade de fotos do Instagram se transforma em uma página com nome, preço, horário e botão de WhatsApp" }, perfil, pagina, pecas.map((p) => p.el));
     const moldura = h("div", { class: "folha-moldura" }, folha), CENAS = [["Suas fotos já estão prontas.", "Elas só estão presas no Instagram, onde o Google e as IAs quase não entram."], ["Você responde sete perguntas.", "Serviços, preço, horário, bairro, WhatsApp. Quase tudo é só tocar."], ["Pronto. Isso é uma página.", "Com nome, endereço próprio e botão de WhatsApp. Você não escreve texto nem mexe em site."]];
     const falas = CENAS.map(([a, b]) => h("div", { class: "vira-fala" }, h("h2", null, a), h("p", null, b)));
     const vira = h("section", { class: "vira", id: "vira" }, h("div", { class: "vira-palco" }, h("div", { class: "vira-falas" }, falas), moldura));
 
+    // ---------- 2b. Já tem site: cada conserto muda o que dá para entender dele ----------
+    const FALTAS = [
+      ["Título", "Home", "Estética Lia, sobrancelha e depilação em Campinas", 21],
+      ["Contato", "Fale conosco", "Cambuí, Campinas. Chamar no WhatsApp", 17],
+      ["Serviços", "Confira nossos tratamentos", "Design de sobrancelha R$ 45. Depilação R$ 60.", 14]
+    ], feitos = [false, false, false], notaLer = h("b", { class: "gigante" }), entende = h("p", { class: "entende" }); let notaVista = 0, notaIndo = 0;
+    const consertos = FALTAS.map(([nome, antes, depois], i) => h("button", { type: "button", role: "switch", "aria-checked": "false", "aria-label": `${nome}: ${antes}. Corrigir`, onclick: () => consertar(i, !feitos[i]) }, h("span", null, h("s", null, antes), h("b", null, depois)), h("i", { "aria-hidden": "true" })));
+    const consertar = (i, sim) => {
+      if (i >= 0) { feitos[i] = sim; consertos[i].setAttribute("aria-checked", String(sim)); }
+      const [a, b, c] = feitos, alvo = 38 + FALTAS.reduce((n, f, k) => n + (feitos[k] ? f[3] : 0), 0), de = notaVista, t0 = performance.now();
+      entende.textContent = !a && !b && !c ? "É um site. Não dá para saber de quem é, o que faz nem onde fica." : `${a ? "A Estética Lia" : "Um negócio"} ${c ? "faz sobrancelha a R$ 45 e depilação a R$ 60" : a ? "faz sobrancelha e depilação" : "que não diz o que faz"}${b ? `${c || a ? "," : " fica"} no Cambuí, em Campinas, e atende pelo WhatsApp` : a ? ", em Campinas" : ""}.`;
+      cancelAnimationFrame(notaIndo); const passo = (t) => { const k = calma.matches ? 1 : lim((t - t0) / 600); notaVista = Math.round(entre(de, alvo, 1 - (1 - k) ** 3)); notaLer.textContent = notaVista; if (k < 1) notaIndo = requestAnimationFrame(passo); }; notaLer.textContent = alvo; notaIndo = requestAnimationFrame(passo);
+    };
+    const ler = h("section", { class: "ler", id: "ler" }, h("div", { class: "ler-topo" }, titulo("Já tem site? Toque no que falta."), h("p", null, "Lemos o seu como uma busca lê, tiramos nome, serviços, contato e fotos e mostramos o que corrigir primeiro.")),
+      h("div", { class: "ler-palco" }, h("div", { class: "navegador" }, h("p", { class: "navegador-barra" }, "esteticalia.com.br"), h("img", { src: "fotos/espelho.jpg", alt: "", loading: "lazy", width: "900", height: "900" }), consertos),
+        h("div", { class: "ler-lado", "aria-live": "polite" }, notaLer, h("span", { class: "numero-de" }, "de 100 na leitura do exemplo"), h("p", { class: "ler-rotulo" }, "O que dá para entender desse site:"), entende)));
+    consertar(-1);
+
     // ---------- 3. O que faz ----------
     const citou = h("span", null, "você");
     const balao = (t, s) => h("div", { class: "balao" }, h("span", null, t), h("b", { class: s ? "sim" : "" }, s ? ["Citou ", citou] : "Não citou"));
     const FRENTES = [
-      ["Teste", "Fazemos à IA as três perguntas que o seu cliente faria e mostramos quem ela citou.", h("div", { class: "baloes" }, balao("Quem faz bolo de aniversário em Osasco?", 0), balao("Onde encomendar bolo no Centro?", 0), balao("Bolo de pote perto de mim?", 1))],
-      ["Página", "Montada com as suas respostas e fotos, no jeito do seu tipo de negócio. Você troca tudo pelo celular.", h("img", { src: "fotos/donut-2.jpg", alt: "", loading: "lazy", width: "900", height: "900" })],
+      ["Teste", "Fazemos à IA as três perguntas que o seu cliente faria e mostramos quem ela citou.", h("div", { class: "baloes" }, balao("Qual a melhor clínica de estética em Campinas?", 0), balao("Quem faz sobrancelha no Cambuí?", 0), balao("Depilação perto de mim?", 1))],
+      ["Página", "Montada com as suas respostas e fotos, no jeito do seu tipo de negócio. Você troca tudo pelo celular.", h("img", { src: "fotos/pedras.jpg", alt: "", loading: "lazy", width: "900", height: "900" })],
       ["Google", "Mostramos passo a passo como criar o seu perfil no Google e pedir avaliação com um QR Code.", h("ol", { class: "checados" }, ["Perfil criado", "Endereço confirmado", "Fotos e horário", "Primeira avaliação"].map((x, i) => h("li", { class: i < 3 ? "ok" : "" }, x)))],
       ["Resumo", "Todo mês, um e-mail curto: quantas pessoas chamaram, o que a IA respondeu e um próximo passo.", h("div", { class: "resumo" }, h("b", null, "23"), h("span", null, "pessoas clicaram no seu WhatsApp"))]
     ];
@@ -55,7 +74,7 @@ window.INICIO = function (K) {
     const faz = h("section", { class: "faz", id: "faz" }, titulo("Quatro coisas. Você só aprova."), h("div", { class: "frentes" }, abas));
 
     // ---------- 4. O número do mês ----------
-    const MESES = [["Março", 4, "Página nova. O primeiro mês costuma ser parado mesmo."], ["Abril", 11, "O link na bio do Instagram trouxe quase todo mundo."], ["Maio", 19, "Dia das Mães. A foto do bolo de festa foi para o topo."], ["Junho", 9, "Caiu. A gente avisa quando cai e mostra o que mudar."], ["Julho", 16, "O perfil no Google começou a mandar gente."], ["Agosto", 23, "Primeira vez que a IA citou o negócio no teste do mês."]];
+    const MESES = [["Março", 4, "Página nova. O primeiro mês costuma ser parado mesmo."], ["Abril", 11, "O link na bio do Instagram trouxe quase todo mundo."], ["Maio", 19, "Dia das Mães. O dia de cuidados foi para o topo da página."], ["Junho", 9, "Caiu. A gente avisa quando cai e mostra o que mudar."], ["Julho", 16, "O perfil no Google começou a mandar gente."], ["Agosto", 23, "Primeira vez que a IA citou o negócio no teste do mês."]];
     const X = (i) => 40 + i * 184, Y = (n) => 250 - n * 9, pts = MESES.map((m, i) => [X(i), Y(m[1])]);
     const curva = pts.map((p, i) => (i ? `C${pts[i - 1][0] + 80} ${pts[i - 1][1]} ${p[0] - 80} ${p[1]} ${p[0]} ${p[1]}` : `M${p[0]} ${p[1]}`)).join("");
     const graf = h("div", { class: "curva", "aria-hidden": "true" }); graf.innerHTML = `<svg viewBox="0 0 1000 290" preserveAspectRatio="none"><path d="${curva}L960 290L40 290Z" class="area"/><path d="${curva}" class="traco" vector-effect="non-scaling-stroke"/></svg><i></i>`;
@@ -78,15 +97,15 @@ window.INICIO = function (K) {
     // ---------- 6. Dúvidas e fim ----------
     const duvida = (p, r) => h("details", null, h("summary", null, p), h("p", null, r));
     const duvidas = h("section", { class: "duvidas", id: "duvidas" }, titulo("Antes de você perguntar."), h("div", null,
-      duvida("Preciso ter site?", "Não. A página é montada com o que você contar e com as suas fotos."),
+      duvida("Preciso ter site?", "Não. A página é montada com o que você contar e com as suas fotos. E se você já tem site, lemos o seu, damos uma nota e mostramos o que corrigir primeiro."),
       duvida("Vocês garantem que a IA vai me citar?", "Não, e ninguém pode garantir. A IA decide sozinha. O que fazemos é deixar o seu negócio pronto para ser encontrado e mostrar, todo mês, o que mudou."),
-      duvida("Vocês pedem a senha do meu Instagram?", "Nunca. Você só escreve o seu @ e escolhe as fotos."),
+      duvida("Vocês pedem a senha do meu Instagram?", "Nunca. Você só escreve o seu @ ou o seu site e escolhe as fotos."),
       duvida("E se eu cancelar?", "A página fica no ar até o fim do período pago. Nos primeiros 7 dias, devolvemos tudo."),
-      duvida("Para quais negócios serve?", "Hoje, para comida por encomenda, beleza e serviços na casa do cliente. Para os outros, avisamos quando abrir.")));
+      duvida("Para quais negócios serve?", "Hoje, para beleza e estética, comida por encomenda e serviços na casa do cliente. Procedimento de saúde, como botox e preenchimento, tem regra própria de propaganda e ainda não atendemos. A leitura do site serve para qualquer negócio.")));
     const tela2 = h("canvas", { class: "liquido", "aria-hidden": "true" }), voce = h("p", { class: "citado", "aria-hidden": "true" }, h("span", null, "você")), erro2 = falha(), base = entrada("arroba-fim", erro2);
-    const fim = h("section", { class: "fim-cena" }, tela2, voce, h("div", { class: "fim-fala" }, titulo("Coloca o seu @ aí."), base.form, erro2));
+    const fim = h("section", { class: "fim-cena" }, tela2, voce, h("div", { class: "fim-fala" }, titulo("Coloca o seu @ ou site aí."), base.form, erro2));
 
-    mostrar("Teste grátis", abre, vira, faz, mesSec, preco, duvidas, fim);
+    mostrar("Teste grátis", abre, vira, ler, faz, mesSec, preco, duvidas, fim);
     document.title = "MeCitaAí: quando perguntam pra IA, ela cita você?";
     const subir = () => { scrollTo({ top: 0, behavior: calma.matches ? "auto" : "smooth" }); topo.campo.focus({ preventScroll: true }); };
     K.testar = subir;
@@ -103,9 +122,9 @@ window.INICIO = function (K) {
     const medirNomes = () => { const a = linhas(visto || "seu negócio"), b = linhas(visto || "você"); dito.textContent = a.join("\n"); voce.firstChild.textContent = b.join("\n"); duas = a.length; duasFim = b.length; larguraTexto = Math.max(...a.map(medirTexto)); larguraFim = Math.max(...b.map(medirTexto)); };
     let visto = "";
     const escrever = (de, para) => {
-      const a = limpo(de); para.value = de.value; erro.textContent = ""; erro2.textContent = ""; visto = L.nomeDoArroba(a).slice(0, 34); citado.classList.toggle("vazio", !visto); medirNomes();
-      citou.textContent = visto || "você"; const doce = !visto || L.acharCategoria(L.servicoDoTexto(a)) === "doces"; perfilNome.textContent = visto && doce ? a : "bolosdacida"; paginaNome.textContent = visto && doce ? visto : "Bolos da Cida";
-      for (const x of [a1, a2]) if (x) x.onda = Math.min(1, x.onda + .45); for (const f of [topo.form, base.form]) f.classList.toggle("cheio", L.arrobaValido(a));
+      const a = limpo(de); para.value = de.value; erro.textContent = ""; erro2.textContent = ""; visto = (L.siteNoTexto(a) ? L.nomeDoSite(a) : L.nomeDoArroba(a)).slice(0, 34); citado.classList.toggle("vazio", !visto); medirNomes();
+      citou.textContent = visto || "você"; const bela = !visto || L.acharCategoria(L.servicoDoTexto(a) || a) === "beleza" || /estetic|beleza|beauty/.test(a); perfilNome.textContent = visto && bela ? a : "esteticalia"; paginaNome.textContent = visto && bela ? visto : "Estética Lia";
+      for (const x of [a1, a2]) if (x) x.onda = Math.min(1, x.onda + .45); for (const f of [topo.form, base.form]) f.classList.toggle("cheio", !!L.siteNoTexto(a) || L.arrobaValido(a));
     };
     topo.campo.addEventListener("input", () => escrever(topo.campo, base.campo)); base.campo.addEventListener("input", () => escrever(base.campo, topo.campo)); medirNomes();
     document.fonts?.ready.then(() => { if (vivo) medirNomes(); });

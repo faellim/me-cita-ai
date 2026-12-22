@@ -2,7 +2,7 @@
   "use strict";
   const C = window.CONFIG, L = window.LOGICA, CHAVE = "mecitaai";
   const tela = document.getElementById("tela");
-  const vazio = () => ({ teste: null, pagina: null, publicar: false });
+  const vazio = () => ({ teste: null, pagina: null, publicar: false, leitura: null });
   let estado = vazio(), fotos = [], pedido = null, perfil = null, info = { demonstracao: false, estatico: !!window.SEM_SERVIDOR }, parar = null;
   try { estado = { ...estado, ...JSON.parse(localStorage.getItem(CHAVE) || "{}") }; } catch { /* começa do zero */ }
   const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch { /* segue só na memória */ } };
@@ -56,8 +56,57 @@
   let turnstilePronto = null;
   const carregarTurnstile = () => (turnstilePronto = turnstilePronto || new Promise((ok, nao) => { const s = h("script", { src: "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" }); s.onload = ok; s.onerror = nao; document.head.append(s); }));
 
-  // ---------- Primeiro passo: o @ ----------
-  const comArroba = (a) => { if (!perfil || perfil.arroba !== a) perfil = { arroba: a, nome: L.nomeDoArroba(a), servico: L.servicoDoTexto(a), cidade: "", bairro: "", whatsapp: "", fotos: [], endereco: null }; ir("perfil"); };
+  // ---------- Primeiro passo: o @ ou o site ----------
+  const novoPerfil = (x) => ({ arroba: "", site: "", nome: "", servico: "", cidade: "", bairro: "", whatsapp: "", fotos: [], disponiveis: [], servicos: [], rua: "", endereco: null, ...x });
+  const comSite = (site) => { if (estado.leitura?.site !== site) estado.leitura = null; perfil = novoPerfil({ site, nome: L.nomeDoSite(site), servico: L.servicoDoTexto(site) }); salvar(); ir(info.estatico ? "perfil" : "site"); };
+  // O que a leitura achou preenche o formulário. A pessoa confere tudo antes do teste.
+  function usarLeitura(r) { const a = r.achado; perfil = novoPerfil({ site: r.site, arroba: a.instagram, nome: a.nome, servico: a.servico, cidade: a.cidade, whatsapp: a.whatsapp, servicos: a.servicos, rua: a.rua, disponiveis: a.fotos }); }
+  function telaSite() {
+    const site = perfil?.site || estado.leitura?.site; if (!site) return ir("inicio");
+    if (estado.leitura) return mostrarLeitura(estado.leitura);
+    const erro = falha(), voltas = ["Abrindo a página inicial", "Vendo se o Google e as IAs podem entrar", "Procurando nome, cidade, serviços e WhatsApp", "Separando as fotos"], lista = h("ol", { class: "andamento" }, voltas.map((x) => h("li", { "data-estado": "espera" }, x))); let n = 0;
+    const tela1 = h("div", { class: "miolo estreito pilha" }, h("h1", null, "Lendo o seu site"), h("p", { class: "dominio menor" }, site), lista, erro), marcar = () => [...lista.children].forEach((x, i) => { x.dataset.estado = i < n ? "feita" : i === n ? "agora" : "espera"; });
+    mostrar("Lendo o seu site", tela1); marcar();
+    const relogio = setInterval(() => { if (n < voltas.length - 1) { n++; marcar(); } }, 1300); parar = () => clearInterval(relogio);
+    api("site", { site }).then((r) => { estado.leitura = r; salvar(); if (tela1.isConnected) { usarLeitura(r); mostrarLeitura(r); } }).catch((e) => {
+      clearInterval(relogio); if (!tela1.isConnected) return; lista.remove(); tela1.querySelector("h1").textContent = "Não deu para ler o seu site"; erro.textContent = e.message;
+      tela1.append(h("div", { class: "acoes" }, botao("Tentar de novo", () => telaSite(), "cor"), botao("Continuar sem o site", () => ir("perfil"), "claro"), botao("Trocar o endereço", () => ir("inicio"), "claro")));
+    });
+  }
+  function mostrarLeitura(r) {
+    const faltam = r.itens.filter((i) => !i.ok), primeiro = r.primeiro.map((n) => r.itens.find((i) => i.nome === n)).filter(Boolean), a = r.achado;
+    const frase = r.nota >= 80 ? "Seu site está bem preparado para ser achado." : r.nota >= 50 ? "Dá para achar o seu site, mas falta contar melhor o que você faz." : "Hoje o seu site quase não ajuda quem procura por você.";
+    const achados = [["Nome", a.nome], ["O que faz", a.servicos.join(", ")], ["Cidade", a.cidade], ["Endereço", a.rua], ["WhatsApp", a.whatsapp && L.mostrarWhatsapp(a.whatsapp)], ["Instagram", a.instagram && "@" + a.instagram], ["Fotos", a.fotos.length ? "prontas para você escolher" : ""]];
+    const seguir = () => { if (perfil?.site !== r.site) usarLeitura(r); ir("perfil"); };
+    mostrar("Leitura do site", h("div", { class: "miolo leitura-tela" },
+      h("div", { class: "leitura-nota" }, h("h1", null, h("span", { class: "dominio menor" }, r.site), h("b", { class: "gigante" }, String(r.nota)), h("span", { class: "numero-de" }, "de 100 na nossa leitura")), h("p", { class: "leitura-frase" }, frase),
+        h("ul", { class: "areas" }, r.areas.map((x) => h("li", null, h("span", null, x.nome), h("b", null, String(x.nota)), h("i", { "aria-hidden": "true", style: `--v:${x.nota}%` }), h("small", null, `${x.certos} de ${x.total} certos`))))),
+      h("div", { class: "pilha-larga" },
+        h("section", { class: "leitura-ia" }, h("h2", null, "Falta ver o principal: a IA cita você?"), h("p", null, "Já preenchemos o teste com o que achamos no seu site."), botao("Fazer o teste com a IA", seguir, "cor")),
+        primeiro.length > 0 && h("section", { class: "pilha" }, h("h2", null, "Comece por aqui"), h("ol", { class: "corrigir" }, primeiro.map((x) => h("li", null, h("h3", null, x.nome), h("p", null, x.visto), h("p", null, h("b", null, "Como corrigir: "), x.corrigir))))),
+        h("section", { class: "pilha" }, h("h2", null, "O que achamos sobre você"), h("table", { class: "tabela" }, h("tbody", null, achados.map(([k, v]) => h("tr", null, h("th", { scope: "row" }, k), h("td", { class: v ? "" : "nada" }, v || "não achamos")))))),
+        h("section", null, h("details", null, h("summary", null, `Ver os ${r.itens.length} pontos conferidos`), r.areas.map((x) => h("div", { class: "pontos" }, h("h3", null, x.nome), h("ul", null, r.itens.filter((i) => i.area === x.nome).map((i) => h("li", { class: i.ok ? "ok" : "" }, h("b", null, i.nome), h("span", { class: "vh" }, i.ok ? " (certo)" : " (falta)"), h("p", null, i.visto), !i.ok && h("p", null, i.corrigir)))))))),
+        h("p", { class: "dica" }, `${faltam.length ? `${faltam.length} de ${r.itens.length} pontos para melhorar. ` : ""}Lemos ${r.lidas === 1 ? "a página inicial" : `a página inicial e mais ${r.lidas - 1}`} agora. A nota é nossa, não é do Google nem das IAs, e nota alta não garante que você apareça.`),
+        h("div", { class: "acoes" }, botao("Ler de novo", () => { estado.leitura = null; perfil = novoPerfil({ site: r.site }); salvar(); telaSite(); }, "claro"), botao("Trocar o endereço", () => ir("inicio"), "claro")))));
+  }
+  // Toque para escolher. A foto só é trazida e guardada quando a pessoa marca.
+  const prontas = new Map();
+  function escolherFotos(disponiveis, escolhidas, mudou = () => {}) {
+    const aviso = h("p", { class: "dica", role: "status" }), contarFotos = () => { const n = escolhidas.length; aviso.textContent = n ? `${n} ${n === 1 ? "foto escolhida" : "fotos escolhidas"}. Cabem até ${C.fotos.maximo}.` : `Toque nas fotos que quer usar. São de ${C.fotos.minimo} a ${C.fotos.maximo}.`; };
+    const grade = h("div", { class: "escolha" }, disponiveis.map((f, i) => {
+      const b = h("button", { type: "button", "aria-pressed": String(escolhidas.includes(prontas.get(f.src))), "aria-label": f.alt || `Foto ${i + 1}` }, h("img", { src: f.src, alt: "", loading: "lazy", onerror: () => { b.remove(); if (!grade.children.length) aviso.textContent = "As fotos não abriram. Escolha do seu aparelho mais adiante."; }, onload: (e) => { if (e.target.naturalWidth < 200 || e.target.naturalHeight < 200) b.remove(); } }));
+      b.addEventListener("click", async () => {
+        if (b.disabled) return; const ja = escolhidas.indexOf(prontas.get(f.src));
+        if (ja >= 0) { escolhidas.splice(ja, 1); b.setAttribute("aria-pressed", "false"); contarFotos(); return mudou(); }
+        if (escolhidas.length >= C.fotos.maximo) { aviso.textContent = `O limite é ${C.fotos.maximo} fotos. Tire uma para trocar.`; return; }
+        b.disabled = true;
+        try { if (!prontas.has(f.src)) prontas.set(f.src, await prepararFoto(await (await fetch(f.src)).blob())); if (escolhidas.length < C.fotos.maximo) { escolhidas.push(prontas.get(f.src)); b.setAttribute("aria-pressed", "true"); } contarFotos(); mudou(); }
+        catch { aviso.textContent = "Esta foto não abriu. Tente outra."; } finally { b.disabled = false; }
+      }); return b;
+    })); contarFotos();
+    return h("div", { class: "pilha" }, grade, aviso);
+  }
+  const comArroba = (a) => { if (!perfil || perfil.arroba !== a || perfil.site) perfil = novoPerfil({ arroba: a, nome: L.nomeDoArroba(a), servico: L.servicoDoTexto(a) }); ir("perfil"); };
   // Consulta pública do Registro.br: 404 quer dizer que ninguém registrou.
   async function conferirEndereco(a) {
     const nome = L.enderecoDoArroba(a); if (!nome) return null;
@@ -69,21 +118,22 @@
     if (!perfil) return ir("inicio");
     const p = perfil, erro = falha(), robo = h("div"), estado2 = h("p", { class: "dica", role: "status" }), lista = h("datalist", { id: "cidades" }), servicos = h("datalist", { id: "servicos-lista" }, Object.values(C.categorias).flatMap((c) => c.sugestoes).map((x) => h("option", { value: x })));
     const guarda = (k) => ({ value: p[k], oninput: (e) => { p[k] = e.target.value; } });
-    const c = { nome: campo("nome", "Nome do negócio", { ...guarda("nome"), maxlength: "80", autocomplete: "organization" }), servico: campo("servico", "O que você faz", { ...guarda("servico"), maxlength: "80", list: "servicos-lista", placeholder: "Bolo de aniversário" }), cidade: campo("cidade", "Cidade", { ...guarda("cidade"), maxlength: "60", list: "cidades", autocomplete: "address-level2" }), bairro: campo("bairro", "Bairro (opcional)", { ...guarda("bairro"), maxlength: "38" }) };
-    const enviar = h("button", { class: "botao cor", type: "submit" }, p.arroba ? "É meu, fazer o teste" : "Fazer o teste"), v = (k) => c[k].querySelector("input").value.trim();
+    const c = { nome: campo("nome", "Nome do negócio", { ...guarda("nome"), maxlength: "80", autocomplete: "organization" }), servico: campo("servico", "O que você faz", { ...guarda("servico"), maxlength: "80", list: "servicos-lista", placeholder: "Design de sobrancelha" }), cidade: campo("cidade", "Cidade", { ...guarda("cidade"), maxlength: "60", list: "cidades", autocomplete: "address-level2" }), bairro: campo("bairro", "Bairro (opcional)", { ...guarda("bairro"), maxlength: "38" }) };
+    const enviar = h("button", { class: "botao cor", type: "submit" }, p.arroba && !p.site ? "É meu, fazer o teste" : "Fazer o teste"), v = (k) => c[k].querySelector("input").value.trim();
     const form = h("form", { class: "pilha", novalidate: "", onsubmit: (e) => {
       e.preventDefault(); const d = { nome: v("nome"), servico: v("servico"), cidade: v("cidade").replace(/,/g, " "), bairro: v("bairro").replace(/,/g, " ") }, falta = ["nome", "servico", "cidade"].find((k) => !d[k]);
       if (falta) { erro.textContent = "Preencha o nome, o que você faz e a cidade."; c[falta].querySelector("input").focus(); return; }
       if (L.perguntaContemNome(L.criarPerguntas(d), d.nome)) { erro.textContent = "Em “O que você faz”, escreva só o serviço, sem o nome do negócio."; return; }
       enviando(enviar, erro, () => comecar({ ...d, instagram: p.arroba, local: d.cidade + (d.bairro ? ", " + d.bairro : ""), robo: form.querySelector("[name=cf-turnstile-response]")?.value }).catch((x) => { if (window.turnstile && robo.firstChild) window.turnstile.reset(robo); throw x; }));
-    } }, estado2, c.nome, c.servico, h("div", { class: "lado" }, c.cidade, c.bairro), servicos, lista, robo, erro, h("div", { class: "acoes" }, enviar, botao(p.arroba ? "Não é este" : "Voltar", () => ir("inicio"), "claro")));
-    const cabeca = h("div", { class: "pilha perfil-topo" }, h("h1", null, p.arroba ? "É este o seu Instagram?" : "Conte do seu negócio"), p.arroba && h("p", null, "Já preenchemos o que deu para entender pelo @. Confira e complete."));
+    } }, estado2, c.nome, c.servico, h("div", { class: "lado" }, c.cidade, c.bairro), servicos, lista, robo, erro, h("div", { class: "acoes" }, enviar, botao(p.arroba && !p.site ? "Não é este" : "Voltar", () => ir(p.site && estado.leitura ? "site" : "inicio"), "claro")));
+    const cabeca = h("div", { class: "pilha perfil-topo" }, h("h1", null, p.site ? "É este o seu negócio?" : p.arroba ? "É este o seu Instagram?" : "Conte do seu negócio"), (p.site || p.arroba) && h("p", null, p.site ? (estado.leitura ? `Preenchemos com o que achamos em ${p.site}. Confira e complete.` : info.estatico ? "Esta é uma demonstração e não lê sites. Preencha os dados para seguir." : `Não lemos ${p.site}. Preencha os dados para seguir.`) : "Já preenchemos o que deu para entender pelo @. Confira e complete."));
     const link = "https://www.instagram.com/" + encodeURIComponent(p.arroba) + "/";
-    const quadro = p.arroba && h("iframe", { src: link + "embed/", title: "Perfil @" + p.arroba + " no Instagram", scrolling: "no", referrerpolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" });
+    const vitrine = h("div", { class: "vitrine" }), mostrarVitrine = () => { if (p.disponiveis.length) vitrine.replaceChildren(h("h2", null, p.site ? "Fotos do seu site" : "Fotos do seu Instagram"), escolherFotos(p.disponiveis, p.fotos)); }; mostrarVitrine();
+    const quadro = p.arroba && !p.site && h("iframe", { src: link + "embed/", title: "Perfil @" + p.arroba + " no Instagram", scrolling: "no", referrerpolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" });
     const espera = h("p", { class: "insta-espera", role: "status" }, "Abrindo @" + p.arroba + "…");
-    const janela = p.arroba && h("figure", { class: "insta" }, h("div", { class: "insta-quadro" }, quadro, espera), h("figcaption", { class: "dica" }, "O quadro vem do próprio Instagram. Se aparecer um aviso de link quebrado, confira o @. Perfil fechado também não aparece, mas o teste funciona igual."));
-    mostrar("Seu perfil", h("div", { class: "miolo perfil-tela" + (janela ? "" : " so-form") }, cabeca, janela, form));
-    if (janela) {
+    const janela = p.site ? p.disponiveis.length > 0 && vitrine : p.arroba && h("figure", { class: "insta" }, h("div", { class: "insta-quadro" }, quadro, espera), h("figcaption", { class: "dica" }, "O quadro vem do próprio Instagram. Se aparecer um aviso de link quebrado, confira o @. Perfil fechado também não aparece, mas o teste funciona igual."));
+    mostrar(p.site ? "Seu negócio" : "Seu perfil", h("div", { class: "miolo perfil-tela" + (janela ? "" : " so-form") }, cabeca, janela, form, !p.site && vitrine));
+    if (quadro) {
       // O quadro do Instagram avisa a própria altura. Sem aviso, oferecemos o link direto.
       const ouvir = (e) => {
         if (e.origin !== "https://www.instagram.com" || e.source !== quadro.contentWindow) return;
@@ -96,27 +146,29 @@
     }
     const aqui = () => form.isConnected, por = (k, valor) => { if (valor && !p[k]) { p[k] = valor; if (aqui()) c[k].querySelector("input").value = valor; } };
     carregarCidades().then(() => { if (aqui()) lista.append(...cidades().map(([n, u]) => h("option", { value: n, label: u }))); });
-    if (p.arroba && !p.endereco) conferirEndereco(p.arroba).then((x) => { p.endereco = x; });
-    if (p.arroba && info.leitor && !p.lido) {
+    if (p.arroba && !p.site && !p.endereco) conferirEndereco(p.arroba).then((x) => { p.endereco = x; });
+    if (p.arroba && !p.site && info.leitor && !p.lido) {
       estado2.textContent = "Lendo o seu perfil…";
       api("perfil", { arroba: p.arroba }).then(async (x) => {
         p.lido = true; if (!x.lido) { if (aqui()) estado2.textContent = ""; return; }
-        p.fotos = x.fotos; p.whatsapp = L.celularNoTexto(x.bio); por("servico", L.servicoDoTexto(x.bio)); await carregarCidades();
+        p.disponiveis = x.fotos.map((src) => ({ src, alt: "" })); mostrarVitrine(); p.whatsapp = L.celularNoTexto(x.bio); por("servico", L.servicoDoTexto(x.bio)); await carregarCidades();
         const bio = ` ${L.normalizar(x.bio)} `; por("cidade", (cidades().map(([n]) => n).filter((n) => n.length > 3 && bio.includes(` ${L.normalizar(n)} `)).sort((a, b) => b.length - a.length)[0]));
-        if (aqui()) estado2.textContent = `Lemos o seu perfil${x.fotos.length ? ` e trouxemos ${x.fotos.length} fotos para a sua página` : ""}.`;
+        if (aqui()) estado2.textContent = `Lemos o seu perfil${x.fotos.length ? `. Escolha abaixo as fotos para a sua página` : ""}.`;
       }).catch(() => { if (aqui()) estado2.textContent = ""; });
     }
     if (info.turnstile) carregarTurnstile().then(() => { if (robo.isConnected) window.turnstile.render(robo, { sitekey: info.turnstile, language: "pt-br" }); }).catch(() => { erro.textContent = "A verificação de segurança não abriu. Recarregue a página."; });
   }
   // O que veio do @ acompanha o teste até a página.
-  const juntar = (t) => ({ ...t, instagram: perfil?.arroba || t.instagram || "", whatsapp: perfil?.whatsapp || "", endereco: perfil?.endereco || null });
+  const juntar = (t) => ({ ...t, instagram: perfil?.arroba || t.instagram || "", whatsapp: perfil?.whatsapp || "", endereco: perfil?.endereco || null, site: perfil?.site || "", rua: perfil?.rua || "", servicos: perfil?.servicos || [], disponiveis: (perfil?.disponiveis || []).filter((f) => f.src.startsWith("/")) });
 
+  let motivo = "";
   async function comecar(d) {
     if (info.estatico) return comecarAqui(d);
     // O mesmo pedido enviado duas vezes, até depois de cair a conexão, gera um teste só.
     const assinatura = JSON.stringify([d.nome, d.servico, d.local, d.instagram]);
     if (!pedido || pedido.assinatura !== assinatura) pedido = { assinatura, id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("") };
-    const r = await api("testes", { pedido: pedido.id, nome: d.nome, servico: d.servico, local: d.local, instagram: d.instagram, robo: d.robo });
+    const r = await api("testes", { pedido: pedido.id, nome: d.nome, servico: d.servico, local: d.local, instagram: d.instagram, robo: d.robo }).catch((e) => { if (!e.dados?.assistido) throw e; motivo = e.message; });
+    if (!r) return comecarAqui(d);
     pedido = null;
     if (r.bloqueada) return ir("bloqueada");
     if (!estado.teste || estado.teste.token !== r.token) { estado.pagina = null; fotos = [...(perfil?.fotos || [])]; }
@@ -129,8 +181,8 @@
     const categoria = L.acharCategoria(d.servico);
     if (categoria === "bloqueada") return ir("bloqueada");
     const perguntas = L.criarPerguntas(d);
-    estado = { ...vazio(), teste: { ...juntar({}), token: "aqui", aqui: true, nome: d.nome, servico: d.servico, cidade: d.cidade, bairro: d.bairro, categoria, perguntas, respostas: perguntas.map((pergunta) => ({ pergunta, situacao: "", citados: [] })), data: Date.now(), estado: "perguntando" } };
-    fotos = []; salvar(); ir("perguntar");
+    estado = { ...vazio(), leitura: estado.leitura, teste: { ...juntar({}), motivo, token: "aqui", aqui: true, nome: d.nome, servico: d.servico, cidade: d.cidade, bairro: d.bairro, categoria, perguntas, respostas: perguntas.map((pergunta) => ({ pergunta, situacao: "", citados: [] })), data: Date.now(), estado: "perguntando" } };
+    motivo = ""; fotos = [...(perfil?.fotos || [])]; salvar(); ir("perguntar");
   }
   function colar(t, r, i) {
     const aviso = h("p", { class: "situacao", role: "status" });
@@ -151,12 +203,12 @@
       e.preventDefault(); const r = t.respostas.map((_, i) => marcados(e.target, "viu" + i)[0]);
       if (r.some((x) => !x)) { erro.textContent = "Marque o que você viu nas três perguntas."; return; }
       r.forEach((x, i) => { t.respostas[i].situacao = x; }); t.estado = "pronto"; t.data = Date.now(); salvar(); ir("resultado");
-    } }, h("div", { class: "pilha" }, h("h1", null, "Pergunte e veja quem ela cita"), h("p", null, "São as três perguntas que o seu cliente faria. Abra cada uma, copie a resposta inteira e cole aqui. Nós procuramos o seu nome.")),
+    } }, h("div", { class: "pilha" }, h("h1", null, "Pergunte e veja quem ela cita"), !info.estatico && h("p", null, `${t.motivo || "O teste automático não está disponível agora."} Dá para fazer você mesmo, em poucos minutos.`), h("p", null, "São as três perguntas que o seu cliente faria. Abra cada uma, copie a resposta inteira e cole aqui. Nós procuramos o seu nome.")),
       t.respostas.map((r, i) => h("article", { class: "pergunta-feita" }, placa(r.pergunta), h("div", { class: "corpo pilha" }, h("div", { class: "acoes" }, h("a", { class: "botao cor", target: "_blank", rel: "noopener", href: "https://chatgpt.com/?hints=search&q=" + encodeURIComponent(r.pergunta) }, "Perguntar no ChatGPT"), h("a", { class: "botao claro", target: "_blank", rel: "noopener", href: "https://www.google.com/search?q=" + encodeURIComponent(r.pergunta) }, "Ver no Google")), colar(t, r, i),
         h("fieldset", { onchange: (e) => { r.situacao = e.target.value; salvar(); } }, h("legend", { class: "vh" }, "O que você viu na pergunta " + (i + 1)), h("div", { class: "opcoes" }, opcao("radio", "viu" + i, "apareceu", "Citou o meu negócio", r.situacao === "apareceu"), opcao("radio", "viu" + i, "nao_apareceu", "Não citou", r.situacao === "nao_apareceu")))))),
       h("div", { class: "pilha" }, erro, h("div", { class: "acoes" }, h("button", { class: "botao", type: "submit" }, "Ver o resultado"), botao("Voltar", () => ir("inicio"), "claro")))));
   }
-  const emBreve = () => mostrar("Assinaturas", h("div", { class: "miolo estreito pilha" }, h("h1", null, "As assinaturas ainda não abriram"), h("p", null, "Sua página ficou salva neste aparelho. As fotos precisam ser escolhidas de novo se você fechar esta tela."), botao("Voltar à página", () => ir("previa"))));
+  const emBreve = () => mostrar("Assinaturas", h("div", { class: "miolo estreito pilha" }, h("h1", null, "As assinaturas ainda não abriram"), h("p", null, "Sua página ficou salva neste aparelho. As fotos precisam ser escolhidas de novo se você fechar esta tela."), h("div", { class: "acoes" }, !info.estatico && estado.teste?.token && botao("Me avise quando abrir", () => ir("interesse")), botao("Voltar à página", () => ir("previa"), "claro"))));
 
   let acompanhando = false;
   async function acompanhar() {
@@ -172,7 +224,7 @@
         if (location.hash !== "#teste") return;
         if (estado.teste.estado === "pronto") return ir("resultado");
         andamento(estado.teste.perguntas, estado.teste.respostas.length);
-        if (Date.now() - comeco > 90000) oferecerEmail();
+        if (info.comEmail && Date.now() - comeco > 90000) oferecerEmail();
         await new Promise((r) => setTimeout(r, 500));
       }
     } finally { acompanhando = false; }
@@ -215,24 +267,21 @@
           r.situacao === "talvez" ? [h("p", { class: "situacao" }, `“${r.parecido}” talvez seja você. É o seu negócio?`),
             h("div", { class: "acoes" }, botao("Sim, sou eu", (e) => decidir(e, i, true), "claro"), botao("Não sou eu", (e) => decidir(e, i, false), "claro"))]
             : r.situacao !== "apareceu" && h("p", { class: "situacao" }, texto[r.situacao])))), erro,
+      !validas && !t.aqui && botao("Perguntar eu mesmo no ChatGPT", () => comecarAqui(t)),
       h("div", { class: "pilha" },
         t.categoria === "outra"
           ? [h("p", null, "Ainda não montamos página para esse tipo de negócio. " + (info.estatico ? "" : "Deixe seu e-mail e avisamos quando abrir.")), !info.estatico && botao("Entrar na lista de espera", () => ir("interesse"))]
           : botao("Montar minha página", () => ir("montar-1")),
         h("p", { class: "dica" }, `Teste feito em ${data(t.data)}. ${t.aqui ? "Feito com as respostas que você colou ou marcou. As respostas mudam de uma hora para outra." : t.simulado ? "Este computador está sem a chave da IA, então estas respostas são simuladas." : "As respostas das IAs mudam de uma hora para outra."}`),
-        !t.aqui && h("p", { class: "dica" }, "Usamos a versão da IA para sistemas, então o aplicativo do ChatGPT pode responder diferente.")), enderecoNaInternet(t), !t.aqui && verificacao(t)));
+        !t.aqui && h("p", { class: "dica" }, t.motor ? `Quem respondeu foi ${t.motor}. O ChatGPT e o Google podem responder diferente.` : "Usamos a versão da IA para sistemas, então o aplicativo do ChatGPT pode responder diferente.")), enderecoNaInternet(t), !t.aqui && verificacao(t)));
   }
 
   function verificacao(t) {
-    const erro = falha(), lista = h("ul", { class: "andamento", "aria-live": "polite" });
-    const c = campo("site", "Endereço do site", { inputmode: "url", autocapitalize: "none", maxlength: "200", placeholder: "seunegocio.com.br" });
-    const b = h("button", { type: "submit", class: "botao claro" }, "Verificar meu site");
-    return h("section", { class: "faixa" }, h("form", { class: "pilha", novalidate: "", onsubmit: (e) => { e.preventDefault(); enviando(b, erro, async () => {
-      lista.replaceChildren();
-      const r = await api(`testes/${t.token}/site`, { site: c.querySelector("input").value });
-      if (r.erro) throw new Error(r.erro);
-      lista.replaceChildren(...r.itens.map((x) => h("li", null, h("strong", null, x.ok ? "Certo: " : "Falta: "), x.texto)));
-    }); } }, h("h2", null, "Já tem um site?"), h("p", null, "Veja se as buscas conseguem ler a sua página inicial. Esta verificação é real."), c, erro, b, lista));
+    if (info.estatico) return null;
+    if (estado.leitura) return h("section", { class: "faixa pilha" }, h("h2", null, "O que dá para melhorar no seu site"), h("p", null, `Lemos ${estado.leitura.site} e a nota foi ${estado.leitura.nota} de 100.`), h("div", { class: "acoes" }, botao("Ver o que corrigir", () => ir("site"), "claro")));
+    const erro = falha(), c = campo("site", "Endereço do site", { inputmode: "url", autocapitalize: "none", spellcheck: "false", maxlength: "200", placeholder: "seunegocio.com.br" });
+    return h("section", { class: "faixa" }, h("form", { class: "pilha", novalidate: "", onsubmit: (e) => { e.preventDefault(); const site = L.siteNoTexto(c.querySelector("input").value); if (!site) { erro.textContent = "Digite só o endereço do site, como seunegocio.com.br."; return; } comSite(site); } },
+      h("h2", null, "Já tem um site?"), h("p", null, "Lemos o seu site como uma busca lê, damos uma nota e mostramos o que corrigir primeiro."), c, erro, h("button", { type: "submit", class: "botao claro" }, "Ler meu site")));
   }
 
   function bloqueada() {
@@ -245,7 +294,7 @@
   function pagina() {
     if (!estado.pagina) {
       const t = estado.teste;
-      estado.pagina = { nome: t.nome, cidade: t.cidade, bairro: t.bairro, categoria: t.categoria, servicos: [{ nome: t.servico, preco: null }], atendimento: [], endereco: "", horario: { dias: [0, 1, 2, 3, 4], abre: "09:00", fecha: "18:00" }, whatsapp: t.whatsapp || "", confirmado: false, instagram: t.instagram || "", elogio: "", cor: "azul", principal: 0, textos: null };
+      estado.pagina = { nome: t.nome, cidade: t.cidade, bairro: t.bairro, categoria: t.categoria, servicos: [t.servico, ...(t.servicos || []).filter((x) => L.normalizar(x) !== L.normalizar(t.servico))].slice(0, 5).map((nome) => ({ nome, preco: null })), atendimento: [], endereco: t.rua || "", horario: { dias: [0, 1, 2, 3, 4], abre: "09:00", fecha: "18:00" }, whatsapp: t.whatsapp || "", confirmado: false, instagram: t.instagram || "", elogio: "", cor: "azul", principal: 0, textos: null };
       contar("Prévia iniciada");
     }
     return estado.pagina;
@@ -303,9 +352,10 @@
       } },
       { titulo: "Escolha fotos do seu trabalho", corpo: () => {
         const lista = h("div", { class: "miniaturas" });
-        const ver = () => lista.replaceChildren(...fotos.map((s, i) => h("div", null, h("img", { src: s, alt: `Foto ${i + 1}` }), h("button", { type: "button", "aria-label": `Tirar foto ${i + 1}`, onclick: () => { fotos.splice(i, 1); p.principal = 0; ver(); } }, "Tirar"))));
+        const ver = () => lista.replaceChildren(...fotos.map((s, i) => h("div", null, h("img", { src: s, alt: `Foto ${i + 1}` }), h("button", { type: "button", "aria-label": `Tirar foto ${i + 1}`, onclick: () => { fotos.splice(i, 1); p.principal = 0; ver(); doPerfil && doPerfil.lastChild.replaceWith(escolherFotos(trazidas, fotos, () => { p.principal = 0; ver(); })); } }, "Tirar"))));
         ver();
-        const arquivo = campo("arquivos", "Fotos", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic", multiple: true, onchange: async (e) => {
+        const trazidas = perfil?.disponiveis?.length ? perfil.disponiveis : t.disponiveis || [], doPerfil = trazidas.length > 0 && h("div", { class: "pilha" }, h("h2", null, t.site ? "Do seu site" : "Do seu Instagram"), escolherFotos(trazidas, fotos, () => { p.principal = 0; ver(); }));
+        const arquivo = campo("arquivos", trazidas.length ? "Ou do seu aparelho" : "Fotos", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic", multiple: true, onchange: async (e) => {
           erro.textContent = ""; const problemas = [];
           for (const a of [...e.target.files]) {
             if (fotos.length >= C.fotos.maximo) { problemas.push(`O limite é ${C.fotos.maximo} fotos.`); break; }
@@ -313,7 +363,7 @@
           }
           e.target.value = ""; erro.textContent = problemas.join(" "); ver();
         } }, `De ${C.fotos.minimo} a ${C.fotos.maximo} fotos. A localização é removida. Ao recarregar esta tela, escolha as fotos de novo.`);
-        return [arquivo, lista, EXEMPLOS[p.categoria] && (info.demonstracao || info.estatico) && botao("Usar fotos de exemplo", async () => { erro.textContent = ""; try { fotos = await Promise.all(EXEMPLOS[p.categoria].map(fotoExemplo)); ver(); } catch { erro.textContent = "As fotos de exemplo não abriram. Tente de novo."; } }, "claro")];
+        return [doPerfil, arquivo, lista, EXEMPLOS[p.categoria] && (info.demonstracao || info.estatico) && botao("Usar fotos de exemplo", async () => { erro.textContent = ""; try { fotos = await Promise.all(EXEMPLOS[p.categoria].map(fotoExemplo)); ver(); } catch { erro.textContent = "As fotos de exemplo não abriram. Tente de novo."; } }, "claro")];
       }, guardar: () => (fotos.length < C.fotos.minimo ? `Escolha pelo menos ${C.fotos.minimo} fotos.` : null) },
       { titulo: "Quer mostrar o preço inicial?", opcional: true, corpo: () => p.servicos.map((s, i) => campo("preco" + i, s.nome, { inputmode: "decimal", placeholder: "R$", value: s.preco == null ? "" : L.mostrarPreco(s.preco) })),
         guardar: (f) => {
@@ -349,7 +399,7 @@
     const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.82);
   }
-  const EXEMPLOS = { doces: ["bolo-2", "brigadeiro", "macaron", "cupcake", "donut"] };
+  const EXEMPLOS = { beleza: ["creme", "serum", "toalhas", "pedras", "esmaltes"] };
   async function fotoExemplo(nome) {
     const img = new Image(); img.src = `fotos/${nome}.jpg`; await img.decode();
     const c = h("canvas", { width: 900, height: 900 }); c.getContext("2d").drawImage(img, 0, 0, 900, 900); return c.toDataURL("image/jpeg", 0.85);
@@ -389,7 +439,7 @@
         h("fieldset", { onchange: (e) => { p.cor = e.target.value; site.dataset.cor = p.cor; salvar(); } }, h("legend", { class: "rotulo" }, "Cor"), h("div", { class: "opcoes" }, CORES.map(([v, r]) => opcao("radio", "cor", v, r, p.cor === v)))),
         h("fieldset", { onchange: (e) => { p.principal = Number(e.target.value); salvar(); encher(); } }, h("legend", { class: "rotulo" }, "Foto principal"), h("div", { class: "opcoes" }, fotos.map((_, i) => opcao("radio", "principal", i, `Foto ${i + 1}`, p.principal === i)))),
         botao("Mudar as respostas", () => ir("montar-1"), "claro")),
-      site, h("div", { class: "barra" }, botao(`Publicar por ${L.mostrarPreco(C.precoMensalCentavos)} por mês`, () => { if (info.estatico) return ir("breve"); estado.publicar = true; salvar(); ir("guardar"); })));
+      site, h("div", { class: "barra" }, botao(`Publicar por ${L.mostrarPreco(C.precoMensalCentavos)} por mês`, () => { if (info.estatico || info.assinaturas === false) return ir("breve"); estado.publicar = true; salvar(); ir("guardar"); })));
   }
 
   function interesse() {
@@ -397,9 +447,9 @@
     if (!t || !t.token) return ir("inicio");
     const erro = falha(), email = campo("email", "Seu e-mail", { type: "email", autocomplete: "email" }), aceito = h("input", { type: "checkbox" }), b = h("button", { class: "botao", type: "submit" }, "Entrar na lista");
     mostrar("Lista de espera", h("form", { class: "miolo estreito pilha", novalidate: "", onsubmit: (e) => { e.preventDefault(); enviando(b, erro, async () => {
-      await api("interesses", { token: t.token, email: email.querySelector("input").value, aceito: aceito.checked });
-      mostrar("Lista de espera", h("div", { class: "miolo estreito pilha" }, h("h1", null, "Você está na lista"), h("p", null, "Vamos escrever quando esse tipo de negócio puder montar página."), botao("Voltar ao início", () => ir("inicio"), "claro")));
-    }); } }, h("h1", null, "Entre na lista de espera"), h("p", null, "Avisaremos quando esse tipo de negócio puder montar página."), email, h("label", { class: "confere" }, aceito, h("span", null, "Aceito receber esse aviso por e-mail.")), erro, b));
+      await api("interesses", { token: t.token, nome: t.nome, email: email.querySelector("input").value, aceito: aceito.checked });
+      mostrar("Lista de espera", h("div", { class: "miolo estreito pilha" }, h("h1", null, "Você está na lista"), h("p", null, t.categoria === "outra" ? "Vamos escrever quando esse tipo de negócio puder montar página." : "Vamos escrever quando as assinaturas abrirem."), botao("Voltar ao início", () => ir("inicio"), "claro")));
+    }); } }, h("h1", null, "Entre na lista de espera"), h("p", null, t.categoria === "outra" ? "Avisaremos quando esse tipo de negócio puder montar página." : "Avisaremos quando as assinaturas abrirem."), email, h("label", { class: "confere" }, aceito, h("span", null, "Aceito receber esse aviso por e-mail.")), erro, b));
   }
 
   // ---------- Conta, publicação e pagamento ----------
@@ -487,6 +537,7 @@
       h("div", { class: "pilha" }, h("h2", null, d.pausado ? "Testes pausados" : "Testes ligados"), botao(d.pausado ? "Ligar os testes" : "Pausar os testes", () => mudar("ajustes", { pausado: !d.pausado }), "claro")),
       d.cenario && h("fieldset", { onchange: (e) => mudar("ajustes", { cenario: e.target.value }) }, h("legend", { class: "rotulo" }, "O que a IA falsa responde no próximo teste"), h("div", { class: "opcoes" }, cenarios.map(([v, r]) => opcao("radio", "cenario", v, r, d.cenario === v)))),
       d.problemas.length > 0 && h("div", null, h("h2", null, "Precisa de atenção"), h("ul", { class: "andamento" }, d.problemas.map((x) => h("li", null, x)))),
+      d.mensagens.length > 0 && h("div", null, h("h2", null, "Mensagens"), d.mensagens.map((x) => h("div", { class: "passo pilha" }, h("h3", null, x.resposta), h("p", { style: "white-space:pre-line" }, `${data(x.criado_em)}\n${x.texto}`), h("div", { class: "acoes" }, botao("Apagar mensagem", () => { if (confirm("Apagar esta mensagem? Não dá para desfazer.")) mudar("apagar-mensagem", { id: x.id }); }, "claro"))))),
       d.denuncias.length > 0 && h("div", null, h("h2", null, "Denúncias"), d.denuncias.map((x) => h("div", { class: "passo pilha" }, h("p", null, `${x.slug}: ${x.motivo}. ${x.texto}`), h("div", { class: "acoes" }, botao("Suspender página", () => mudar("suspender", { id: x.negocio, suspenso: true }), "claro"), botao("Marcar como resolvida", () => mudar("resolver", { id: x.id }), "claro"))))),
       h("div", null, h("h2", null, "Clientes"), d.clientes.length ? d.clientes.map((x) => h("div", { class: "passo pilha" }, h("h3", null, x.nome), h("p", null, `${x.email}. ${x.suspenso ? "Suspensa" : x.revisao ? "Em revisão" : x.noAr ? "No ar" : "Fora do ar"} (${x.estado.replace("_", " ")})`), h("div", { class: "acoes" }, h("a", { class: "botao claro", href: x.noAr ? x.endereco : x.previa, target: "_blank", rel: "noopener" }, "Ver página"), x.revisao && botao("Aprovar", () => mudar("aprovar", { id: x.id })), botao(x.suspenso ? "Liberar" : "Suspender", () => mudar("suspender", { id: x.id, suspenso: !x.suspenso }), "claro")))) : h("p", null, "Nenhum cliente ainda.")),
       d.emails && h("div", null, h("h2", null, "E-mails"), h("p", null, "O envio está desligado. As mensagens ficam só aqui."), d.emails.map((x) => h("details", null, h("summary", null, `${x.assunto} (${x.para})`), h("p", { style: "white-space:pre-line" }, x.texto)))),
@@ -505,7 +556,7 @@
     try { estado.teste = await api("testes/" + token); salvar(); ir(estado.teste.estado === "pronto" ? "resultado" : "teste"); }
     catch (e) { mostrar("Teste não encontrado", h("div", { class: "miolo estreito pilha" }, h("h1", null, "Não achamos este teste"), h("p", null, e.message), botao("Fazer um teste novo", () => ir("inicio")))); }
   }
-  const cena = window.INICIO({ h, botao, falha, mostrar, entrar: comArroba });
+  const cena = window.INICIO({ h, botao, falha, mostrar, entrar: comArroba, entrarSite: comSite });
   const inicio = () => { parar = cena(); };
   function desenhar() {
     const r = location.hash.slice(1) || "inicio";
@@ -513,10 +564,11 @@
     if (!info.estatico && r.startsWith("teste-")) return abrirTeste(r.slice(6));
     if (!info.estatico && r === "teste") { if (!estado.teste || !estado.teste.token) return ir("inicio"); andamento(estado.teste.perguntas, estado.teste.respostas.length); return acompanhar(); }
     if (info.estatico && (Object.hasOwn(telas, r) || ["pix", "assinar", "pagar", "guardar", "admin", "interesse", "teste"].includes(r) || r.startsWith("teste-"))) return ir("inicio");
+    if (info.assinaturas === false && (Object.hasOwn(telas, r) || ["pix", "assinar", "pagar", "guardar"].includes(r))) return ir("breve");
     if (Object.hasOwn(telas, r)) return doPainel(r);
     if (r === "pix") return telaPix().catch((e) => (e.status === 401 ? entrarConta(() => ir(r)) : problema(e)));
     if (["assinar", "pagar"].includes(r)) return api("painel").then((n) => (n.vazio ? ir("painel") : location.hash === "#" + r && (r === "assinar" ? assinar() : pagar()))).catch((e) => (e.status === 401 ? entrarConta(() => ir(r)) : problema(e)));
-    const f = { inicio, perfil: telaPerfil, perguntar, breve: emBreve, resultado, bloqueada, previa, interesse, admin, guardar };
+    const f = { inicio, perfil: telaPerfil, site: telaSite, perguntar, breve: emBreve, resultado, bloqueada, previa, interesse, admin, guardar };
     (Object.hasOwn(f, r) ? f[r] : inicio)();
   }
   document.getElementById("marca").textContent = C.marca;
@@ -526,5 +578,5 @@
   document.querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => document.getElementById(b.dataset.ir)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
   document.getElementById("testar").addEventListener("click", () => { if (document.body.classList.contains("capa")) { scrollTo({ top: 0, behavior: "smooth" }); document.getElementById("arroba").focus({ preventScroll: true }); } else ir("inicio"); });
   if (info.estatico) { document.getElementById("entrar").hidden = true; document.getElementById("rodape").hidden = true; desenhar(); }
-  else api("inicio").then((x) => { info = { ...x, estatico: false }; topo(x.conta); }).catch(() => {}).finally(desenhar);
+  else api("inicio").then((x) => { info = { ...x, estatico: false }; topo(x.conta); document.getElementById("entrar").hidden = x.assinaturas === false; }).catch(() => {}).finally(desenhar);
 })();
